@@ -675,6 +675,10 @@ impl eframe::App for App {
                             ui.label(format!("Slot {}:", i + 1));
                             let is_set = self.morse_custom_keys[i].is_some();
                             ui.text_edit_singleline(&mut self.morse_custom_buffers[i]);
+                            // Batasi hanya 1 karakter (huruf atau angka)
+                            if self.morse_custom_buffers[i].len() > 1 {
+                                self.morse_custom_buffers[i].truncate(1);
+                            }
                             if ui.button("Apply").clicked() && !self.morse_custom_buffers[i].is_empty() {
                                 self.morse_custom_keys[i] = parse_custom_key(&self.morse_custom_buffers[i]);
                             }
@@ -820,6 +824,14 @@ impl eframe::App for App {
                     ui.vertical(|ui| {
                         ui.set_min_width(panel_width);
                         ui.set_max_width(panel_width);
+                        ui.label(egui::RichText::new("Joystick").strong());
+                        ui.add_space(4.0);
+                        joystick_view::show(ui, &self.pads, device_height);
+                    });
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| {
+                        ui.set_min_width(panel_width);
+                        ui.set_max_width(panel_width);
                         ui.label(egui::RichText::new("Keyboard").strong());
                         ui.add_space(4.0);
                         keyboard_view::show(ui, &self.input, device_height);
@@ -831,14 +843,6 @@ impl eframe::App for App {
                         ui.label(egui::RichText::new("Mouse").strong());
                         ui.add_space(4.0);
                         mouse_view::show(ui, &self.input, device_height);
-                    });
-                    ui.add_space(12.0);
-                    ui.vertical(|ui| {
-                        ui.set_min_width(panel_width);
-                        ui.set_max_width(panel_width);
-                        ui.label(egui::RichText::new("Joystick").strong());
-                        ui.add_space(4.0);
-                        joystick_view::show(ui, &self.pads, device_height);
                     });
                 });
 
@@ -872,73 +876,46 @@ impl eframe::App for App {
     }
 }
 
-/// Parse string nama tombol menjadi egui::Key. Mengembalikan None jika tidak dikenal.
+/// Parse string satu karakter menjadi egui::Key. Hanya huruf atau angka tunggal.
 fn parse_custom_key(s: &str) -> Option<Key> {
-    let upper = s.trim().to_uppercase();
-    match upper.as_str() {
-        "SPACE" => Some(Key::Space),
-        "ENTER" => Some(Key::Enter),
-        "TAB" => Some(Key::Tab),
-        "ESCAPE" | "ESC" => Some(Key::Escape),
-        "BACKSPACE" => Some(Key::Backspace),
-        "DELETE" => Some(Key::Delete),
-        "INSERT" => Some(Key::Insert),
-        "HOME" => Some(Key::Home),
-        "END" => Some(Key::End),
-        "PAGEUP" => Some(Key::PageUp),
-        "PAGEDOWN" => Some(Key::PageDown),
-        "UP" | "ARROWUP" => Some(Key::ArrowUp),
-        "DOWN" | "ARROWDOWN" => Some(Key::ArrowDown),
-        "LEFT" | "ARROWLEFT" => Some(Key::ArrowLeft),
-        "RIGHT" | "ARROWRIGHT" => Some(Key::ArrowRight),
-        "F1" => Some(Key::F1),
-        "F2" => Some(Key::F2),
-        "F3" => Some(Key::F3),
-        "F4" => Some(Key::F4),
-        "F5" => Some(Key::F5),
-        "F6" => Some(Key::F6),
-        "F7" => Some(Key::F7),
-        "F8" => Some(Key::F8),
-        "F9" => Some(Key::F9),
-        "F10" => Some(Key::F10),
-        "F11" => Some(Key::F11),
-        "F12" => Some(Key::F12),
-        "0" => Some(Key::Num0),
-        "1" => Some(Key::Num1),
-        "2" => Some(Key::Num2),
-        "3" => Some(Key::Num3),
-        "4" => Some(Key::Num4),
-        "5" => Some(Key::Num5),
-        "6" => Some(Key::Num6),
-        "7" => Some(Key::Num7),
-        "8" => Some(Key::Num8),
-        "9" => Some(Key::Num9),
-        "A" => Some(Key::A),
-        "B" => Some(Key::B),
-        "C" => Some(Key::C),
-        "D" => Some(Key::D),
-        "E" => Some(Key::E),
-        "F" => Some(Key::F),
-        "G" => Some(Key::G),
-        "H" => Some(Key::H),
-        "I" => Some(Key::I),
-        "J" => Some(Key::J),
-        "K" => Some(Key::K),
-        "L" => Some(Key::L),
-        "M" => Some(Key::M),
-        "N" => Some(Key::N),
-        "O" => Some(Key::O),
-        "P" => Some(Key::P),
-        "Q" => Some(Key::Q),
-        "R" => Some(Key::R),
-        "S" => Some(Key::S),
-        "T" => Some(Key::T),
-        "U" => Some(Key::U),
-        "V" => Some(Key::V),
-        "W" => Some(Key::W),
-        "X" => Some(Key::X),
-        "Y" => Some(Key::Y),
-        "Z" => Some(Key::Z),
+    let c = s.trim().chars().next()?;
+    match c.to_ascii_uppercase() {
+        '0' => Some(Key::Num0),
+        '1' => Some(Key::Num1),
+        '2' => Some(Key::Num2),
+        '3' => Some(Key::Num3),
+        '4' => Some(Key::Num4),
+        '5' => Some(Key::Num5),
+        '6' => Some(Key::Num6),
+        '7' => Some(Key::Num7),
+        '8' => Some(Key::Num8),
+        '9' => Some(Key::Num9),
+        'A' => Some(Key::A),
+        'B' => Some(Key::B),
+        'C' => Some(Key::C),
+        'D' => Some(Key::D),
+        'E' => Some(Key::E),
+        'F' => Some(Key::F),
+        'G' => Some(Key::G),
+        'H' => Some(Key::H),
+        'I' => Some(Key::I),
+        'J' => Some(Key::J),
+        'K' => Some(Key::K),
+        'L' => Some(Key::L),
+        'M' => Some(Key::M),
+        'N' => Some(Key::N),
+        'O' => Some(Key::O),
+        'P' => Some(Key::P),
+        'Q' => Some(Key::Q),
+        'R' => Some(Key::R),
+        'S' => Some(Key::S),
+        'T' => Some(Key::T),
+        'U' => Some(Key::U),
+        'V' => Some(Key::V),
+        'W' => Some(Key::W),
+        'X' => Some(Key::X),
+        'Y' => Some(Key::Y),
+        'Z' => Some(Key::Z),
         _ => None,
     }
 }
