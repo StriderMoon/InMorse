@@ -850,31 +850,32 @@ impl eframe::App for App {
 
                     ui.add_space(12.0);
 
-                    // Panel 2: Mouse di atas, Joystick di bawah
-                    let right_h = panel_h;
-                    let half_h = ((right_h - 12.0) / 2.0).max(100.0);
+                    // Panel 2: Mouse dan Joystick di sebelah kanan, posisi sama (samping kiri-kanan, tinggi penuh)
+                    let right_panel_h = panel_h;
+                    let half_w = ((right_w - 12.0) / 2.0).max(80.0);
 
                     ui.vertical(|ui| {
                         ui.set_min_width(right_w);
                         ui.set_max_width(right_w);
 
-                        ui.add_space(4.0);
-                        let (mouse_rect, _) = ui.allocate_exact_size(
-                            Vec2::new(right_w, half_h),
-                            Sense::hover(),
-                        );
-                        mouse_view::show(ui, &self.input, mouse_rect);
-
-                        ui.add_space(12.0);
-
-                        if has_joystick {
+                        ui.horizontal(|ui| {
                             ui.add_space(4.0);
-                            let (joy_rect, _) = ui.allocate_exact_size(
-                                Vec2::new(right_w, half_h),
+                            let (mouse_rect, _) = ui.allocate_exact_size(
+                                Vec2::new(half_w, right_panel_h),
                                 Sense::hover(),
                             );
-                            joystick_view::show(ui, &self.pads, joy_rect);
-                        }
+                            mouse_view::show(ui, &self.input, mouse_rect);
+
+                            ui.add_space(12.0);
+
+                            if has_joystick {
+                                let (joy_rect, _) = ui.allocate_exact_size(
+                                    Vec2::new(half_w, right_panel_h),
+                                    Sense::hover(),
+                                );
+                                joystick_view::show(ui, &self.pads, joy_rect);
+                            }
+                        });
                     });
                 });
 
