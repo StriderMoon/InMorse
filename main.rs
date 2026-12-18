@@ -835,34 +835,26 @@ impl eframe::App for App {
                 ui.separator();
 
                 let has_joystick = !self.pads.pads().is_empty();
-                let panel_count = if has_joystick { 3 } else { 2 };
-                let panel_w = ((ui.available_width() - 24.0) / panel_count as f32).max(100.0);
-                let panel_h = (ui.available_height() - 40.0).max(200.0);
+                let device_height = 400.0;
 
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_min_width(panel_w);
-                        ui.set_max_width(panel_w);
                         ui.label(egui::RichText::new("Keyboard").strong());
                         ui.add_space(4.0);
-                        keyboard_view::show(ui, &self.input, panel_h);
+                        keyboard_view::show(ui, &self.input, device_height);
                     });
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
-                        ui.set_min_width(panel_w);
-                        ui.set_max_width(panel_w);
                         ui.label(egui::RichText::new("Mouse").strong());
                         ui.add_space(4.0);
-                        mouse_view::show(ui, &self.input, panel_h);
+                        mouse_view::show(ui, &self.input, device_height);
                     });
                     if has_joystick {
                         ui.add_space(12.0);
                         ui.vertical(|ui| {
-                            ui.set_min_width(panel_w);
-                            ui.set_max_width(panel_w);
                             ui.label(egui::RichText::new("Joystick").strong());
                             ui.add_space(4.0);
-                            joystick_view::show(ui, &self.pads, panel_h);
+                            joystick_view::show(ui, &self.pads, device_height);
                         });
                     }
                 });
