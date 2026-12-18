@@ -190,6 +190,8 @@ struct App {
     morse_word_gap_committed: bool,
     input: InputState,
     pads: PadTracker,
+    morse_custom_keys: [Option<Key>; 3],
+    morse_custom_buffers: [String; 3],
 }
 
 impl App {
@@ -223,6 +225,8 @@ impl App {
                 Ok(value) => PadTracker::demo(&value),
                 Err(_) => PadTracker::new(),
             },
+            morse_custom_keys: [None, None, None],
+            morse_custom_buffers: ["".to_string(), "".to_string(), "".to_string()],
         }
     }
 
@@ -655,7 +659,7 @@ impl eframe::App for App {
                         ui.label(format!("Sisa antrean: {}", self.run_queue.len()));
                     }
                 }
-                Mode::Morse => {
+                    Mode::Morse => {
                     ui.label(
                         "Tekan Space bar atau klik-tahan mouse: pendek = titik, panjang = garis.",
                     );
@@ -663,11 +667,39 @@ impl eframe::App for App {
                         "Jeda 0.7 detik mengakhiri huruf; jeda 1.5 detik menambah spasi.",
                     );
 
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("Tombol kustom Morse:").strong());
+                    ui.add_space(2.0);
+                    for i in 0..3 {
+                        ui.horizontal(|ui| {
+                            ui.label(format!("Slot {}:", i + 1));
+                            ui.text_edit_singleline(&mut self.morse_custom_buffers[i]);
+                            if let Some(key) = self.morse_custom_keys[i] {
+                                ui.label(format!("({:?})", key));
+                            }
+                            if ui.button("Hapus").clicked() {
+                                self.morse_custom_keys[i] = None;
+                                self.morse_custom_buffers[i].clear();
+                            }
+                        });
+                        // Parse buffer into Key
+                        let buf = &self.morse_custom_buffers[i];
+                        if !buf.is_empty() {
+                            let parsed = parse_custom_key(buf);
+                            if parsed != self.morse_custom_keys[i] {
+                                self.morse_custom_keys[i] = parsed;
+                            }
+                        }
+                    }
+
                     let response =
                         ui.allocate_response(Vec2::new(260.0, 80.0), Sense::click_and_drag());
                     let pointer_down = response.is_pointer_button_down_on();
                     let space_down = ctx.input(|i| i.key_down(Key::Space));
-                    self.update_morse_press(pointer_down || space_down);
+                    let custom_down = self.morse_custom_keys.iter().any(|&key| {
+                        key.map_or(false, |k| ctx.input(|i| i.key_down(k)))
+                    });
+                    self.update_morse_press(pointer_down || space_down || custom_down);
 
                     let lamp_color = if self.morse_pressed {
                         Color32::from_rgb(255, 210, 40)
@@ -782,28 +814,44 @@ impl eframe::App for App {
             if self.mode == Mode::Direct {
                 ui.add_space(10.0);
                 ui.separator();
-                ui.label(egui::RichText::new("Keyboard — tombol ditekan menyala").strong());
-                ui.add_space(4.0);
-                keyboard_view::show(ui, &self.input);
 
-                ui.add_space(10.0);
-                ui.separator();
-                let selected_pad = ui
-                    .horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new("Mouse").strong());
-                            mouse_view::show(ui, &self.input);
-                        });
-                        ui.add_space(18.0);
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new("Joystick").strong());
-                            joystick_view::show(ui, &self.pads)
-                        })
-                        .inner
+                let device_height = 420.0;
+
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("Keyboard").strong());
+                        ui.add_space(4.0);
+                        keyboard_view::show(ui, &self.input, device_height);
+                    });
+                    ui.add_space(18.0);
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("Mouse").strong());
+                        ui.add_space(4.0);
+                        mouse_view::show(ui, &self.input, device_height);
+                    });
+                    ui.add_space(18.0);
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("Joystick").strong());
+                        ui.add_space(4.0);
+                        joystick_view::show(ui, &self.pads, device_height);
                     })
                     .inner;
-                if let Some(id) = selected_pad {
-                    self.pads.set_active(id);
+                });
+
+                if self.pads.pads().len() > 1 {
+                    ui.add_space(6.0);
+                    ui.label("Pilih joystick aktif:");
+                    let mut activate_id: Option<usize> = None;
+                    for pad in self.pads.pads() {
+                        let is_active = Some(pad.id) == self.pads.active_pad().map(|p| p.id);
+                        let label = format!("{} {}", if is_active { "●" } else { "○" }, pad.name);
+                        if ui.selectable_label(is_active, label).clicked() {
+                            activate_id = Some(pad.id);
+                        }
+                    }
+                    if let Some(id) = activate_id {
+                        self.pads.set_active(id);
+                    }
                 }
             }
 
@@ -817,6 +865,77 @@ impl eframe::App for App {
         });
 
         ctx.request_repaint(); // polling joystick + animasi lampu
+    }
+}
+
+/// Parse string nama tombol menjadi egui::Key. Mengembalikan None jika tidak dikenal.
+fn parse_custom_key(s: &str) -> Option<Key> {
+    let upper = s.trim().to_uppercase();
+    match upper.as_str() {
+        "SPACE" => Some(Key::Space),
+        "ENTER" => Some(Key::Enter),
+        "TAB" => Some(Key::Tab),
+        "ESCAPE" | "ESC" => Some(Key::Escape),
+        "BACKSPACE" => Some(Key::Backspace),
+        "DELETE" => Some(Key::Delete),
+        "INSERT" => Some(Key::Insert),
+        "HOME" => Some(Key::Home),
+        "END" => Some(Key::End),
+        "PAGEUP" => Some(Key::PageUp),
+        "PAGEDOWN" => Some(Key::PageDown),
+        "UP" | "ARROWUP" => Some(Key::ArrowUp),
+        "DOWN" | "ARROWDOWN" => Some(Key::ArrowDown),
+        "LEFT" | "ARROWLEFT" => Some(Key::ArrowLeft),
+        "RIGHT" | "ARROWRIGHT" => Some(Key::ArrowRight),
+        "F1" => Some(Key::F1),
+        "F2" => Some(Key::F2),
+        "F3" => Some(Key::F3),
+        "F4" => Some(Key::F4),
+        "F5" => Some(Key::F5),
+        "F6" => Some(Key::F6),
+        "F7" => Some(Key::F7),
+        "F8" => Some(Key::F8),
+        "F9" => Some(Key::F9),
+        "F10" => Some(Key::F10),
+        "F11" => Some(Key::F11),
+        "F12" => Some(Key::F12),
+        "0" => Some(Key::Num0),
+        "1" => Some(Key::Num1),
+        "2" => Some(Key::Num2),
+        "3" => Some(Key::Num3),
+        "4" => Some(Key::Num4),
+        "5" => Some(Key::Num5),
+        "6" => Some(Key::Num6),
+        "7" => Some(Key::Num7),
+        "8" => Some(Key::Num8),
+        "9" => Some(Key::Num9),
+        "A" => Some(Key::A),
+        "B" => Some(Key::B),
+        "C" => Some(Key::C),
+        "D" => Some(Key::D),
+        "E" => Some(Key::E),
+        "F" => Some(Key::F),
+        "G" => Some(Key::G),
+        "H" => Some(Key::H),
+        "I" => Some(Key::I),
+        "J" => Some(Key::J),
+        "K" => Some(Key::K),
+        "L" => Some(Key::L),
+        "M" => Some(Key::M),
+        "N" => Some(Key::N),
+        "O" => Some(Key::O),
+        "P" => Some(Key::P),
+        "Q" => Some(Key::Q),
+        "R" => Some(Key::R),
+        "S" => Some(Key::S),
+        "T" => Some(Key::T),
+        "U" => Some(Key::U),
+        "V" => Some(Key::V),
+        "W" => Some(Key::W),
+        "X" => Some(Key::X),
+        "Y" => Some(Key::Y),
+        "Z" => Some(Key::Z),
+        _ => None,
     }
 }
 

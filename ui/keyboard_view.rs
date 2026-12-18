@@ -210,12 +210,19 @@ fn draw_key(painter: &Painter, rect: Rect, label: &str, active: bool, unit: f32)
 }
 
 /// Gambar keyboard lengkap; tombol yang sedang ditahan akan menyala.
-pub fn show(ui: &mut egui::Ui, input: &InputState) {
+/// `max_height` membatasi tinggi panel agar sama dengan perangkat lain.
+pub fn show(ui: &mut egui::Ui, input: &InputState, max_height: f32) {
     let available = ui.available_width();
-    let unit = ((available - 2.0 * PADDING) / TOTAL_UNITS).clamp(22.0, 52.0);
+    let mut unit = ((available - 2.0 * PADDING) / TOTAL_UNITS).clamp(22.0, 52.0);
+    let height_units = row_y_units(ROW_BOTTOM.len().min(5)) + 1.0;
+    let mut panel_height = height_units * unit + 2.0 * PADDING;
+    // Susutkan unit jika terlalu tinggi untuk memenuhi max_height
+    if panel_height > max_height {
+        unit = ((max_height - 2.0 * PADDING) / height_units).clamp(22.0, 52.0);
+        panel_height = height_units * unit + 2.0 * PADDING;
+    }
     let width = TOTAL_UNITS * unit + 2.0 * PADDING;
-    let height = row_y_units(ROW_BOTTOM.len().min(5)) + 1.0;
-    let panel_size = Vec2::new(width, height * unit + 2.0 * PADDING);
+    let panel_size = Vec2::new(width, panel_height);
     let (rect, _) = ui.allocate_exact_size(panel_size, Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, Rounding::same(10.0), PANEL_BG);

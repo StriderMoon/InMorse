@@ -42,7 +42,8 @@ impl Canvas {
 
 /// Gambar joystick aktif beserta keterangan jenisnya.
 /// Mengembalikan id joystick yang dipilih lewat tombol pemilih (jika ada).
-pub fn show(ui: &mut egui::Ui, pads: &PadTracker) -> Option<usize> {
+/// `max_height` membatasi tinggi panel agar sama dengan perangkat lain.
+pub fn show(ui: &mut egui::Ui, pads: &PadTracker, max_height: f32) -> Option<usize> {
     if pads.pads().is_empty() {
         ui.colored_label(MUTED_TEXT, "Tidak ada joystick yang terhubung.");
         return None;
@@ -76,8 +77,10 @@ pub fn show(ui: &mut egui::Ui, pads: &PadTracker) -> Option<usize> {
         ui.label(RichText::new(format!("({})", pad.name)).color(MUTED_TEXT));
     });
 
-    let available = ui.available_width();
-    let scale = (available / CANVAS_W).clamp(0.55, 1.2);
+    let available_w = ui.available_width();
+    let scale_w = (available_w / CANVAS_W).clamp(0.55, 1.2);
+    let scale_h = (max_height / CANVAS_H).clamp(0.55, 1.2);
+    let scale = scale_w.min(scale_h);
     let size = Vec2::new(CANVAS_W * scale, CANVAS_H * scale);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter_at(rect);
