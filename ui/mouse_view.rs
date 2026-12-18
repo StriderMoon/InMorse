@@ -45,9 +45,12 @@ fn draw_button(painter: &Painter, rect: Rect, label: &str, active: bool, roundin
 }
 
 /// Gambar mouse; tombol yang ditekan menyala dan arah scroll ditandai panah.
-/// `max_height` membatasi tinggi panel agar sama dengan perangkat lain.
+/// `max_height` membatasi tinggi panel; lebar mengikuti available width dari parent.
 pub fn show(ui: &mut egui::Ui, input: &InputState, max_height: f32) {
-    let scale = (max_height / PANEL_H).clamp(0.5, 1.5);
+    let available_w = ui.available_width();
+    let scale_w = (available_w / PANEL_W).clamp(0.5, 1.5);
+    let scale_h = (max_height / PANEL_H).clamp(0.5, 1.5);
+    let scale = scale_w.min(scale_h);
     let size = Vec2::new(PANEL_W * scale, PANEL_H * scale);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter_at(rect);
