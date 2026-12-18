@@ -22,6 +22,9 @@ const FREQ: f32 = 700.0;
 
 // Ambang tahan tombol telegraph untuk membedakan titik dan garis
 const MORSE_LONG_PRESS_SECS: f32 = 0.18;
+
+// Jeda minimum antara menekan tombol kustom agar titik tidak terbaca sebagai garis
+const MORSE_CUSTOM_KEY_INTERVAL_SECS: f32 = 0.15;
 // Jeda yang mengakhiri satu huruf morse
 const MORSE_LETTER_GAP_SECS: f32 = 0.7;
 // Jeda yang dianggap spasi antar kata morse
@@ -196,6 +199,7 @@ struct App {
     morse_custom_buffers_dah: [String; 3],
     morse_custom_pressed: [bool; 3],
     morse_custom_dah_pressed: [bool; 3],
+    morse_last_custom_time: Option<Instant>,
 }
 
 impl App {
@@ -235,6 +239,7 @@ impl App {
             morse_custom_buffers_dah: ["".to_string(), "".to_string(), "".to_string()],
             morse_custom_pressed: [false, false, false],
             morse_custom_dah_pressed: [false, false, false],
+            morse_last_custom_time: None,
         }
     }
 
@@ -380,6 +385,7 @@ impl App {
         self.morse_word_gap_committed = false;
         self.morse_custom_pressed = [false, false, false];
         self.morse_custom_dah_pressed = [false, false, false];
+        self.morse_last_custom_time = None;
         self.morse_sequence.clear();
         self.input.clear();
         self.pads.clear_input();
@@ -689,24 +695,15 @@ impl eframe::App for App {
                     );
 
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new("Tombol kustom Morse:").strong());
+                    ui.label(egui::RichText::new("bind key dot").strong());
                     ui.add_space(2.0);
                     for i in 0..3 {
                         ui.horizontal(|ui| {
                             ui.label(format!("Slot {}:", i + 1));
-                            let is_set = self.morse_custom_keys[i].is_some();
                             ui.text_edit_singleline(&mut self.morse_custom_buffers[i]);
                             // Batasi hanya 1 karakter (huruf atau angka)
                             if self.morse_custom_buffers[i].len() > 1 {
                                 self.morse_custom_buffers[i].truncate(1);
-                            }
-                            if ui.button("Apply").clicked() && !self.morse_custom_buffers[i].is_empty() {
-                                self.morse_custom_keys[i] = parse_custom_key(&self.morse_custom_buffers[i]);
-                            }
-                            if is_set {
-                                if let Some(key) = self.morse_custom_keys[i] {
-                                    ui.label(format!("({:?})", key)).on_hover_text("Kunci diterapkan");
-                                }
                             }
                             if ui.button("Hapus").clicked() {
                                 self.morse_custom_keys[i] = None;
@@ -716,30 +713,33 @@ impl eframe::App for App {
                     }
 
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new("Tombol kustom Morse (garis / dah):").strong());
+                    ui.label(egui::RichText::new("bind key dash").strong());
                     ui.add_space(2.0);
                     for i in 0..3 {
                         ui.horizontal(|ui| {
-                            ui.label(format!("Slot {} (garis):", i + 1));
-                            let is_set = self.morse_custom_keys_dah[i].is_some();
+                            ui.label(format!("Slot {}:", i + 1));
                             ui.text_edit_singleline(&mut self.morse_custom_buffers_dah[i]);
                             // Batasi hanya 1 karakter (huruf atau angka)
                             if self.morse_custom_buffers_dah[i].len() > 1 {
                                 self.morse_custom_buffers_dah[i].truncate(1);
-                            }
-                            if ui.button("Apply").clicked() && !self.morse_custom_buffers_dah[i].is_empty() {
-                                self.morse_custom_keys_dah[i] = parse_custom_key(&self.morse_custom_buffers_dah[i]);
-                            }
-                            if is_set {
-                                if let Some(key) = self.morse_custom_keys_dah[i] {
-                                    ui.label(format!("({:?})", key)).on_hover_text("Kunci diterapkan");
-                                }
                             }
                             if ui.button("Hapus").clicked() {
                                 self.morse_custom_keys_dah[i] = None;
                                 self.morse_custom_buffers_dah[i].clear();
                             }
                         });
+                    }
+
+                    ui.add_space(6.0);
+                    if ui.button("Apply semua kunci").clicked() {
+                        for i in 0..3 {
+                            if !self.morse_custom_buffers[i].is_empty() {
+                                self.morse_custom_keys[i] = parse_custom_key(&self.morse_custom_buffers[i]);
+                            }
+                            if !self.morse_custom_buffers_dah[i].is_empty() {
+                                self.morse_custom_keys_dah[i] = parse_custom_key(&self.morse_custom_buffers_dah[i]);
+                            }
+                        }
                     }
 
                     let response =
@@ -751,11 +751,16 @@ impl eframe::App for App {
                     });
 
                     // Tombol pendek (titik) via custom key - trigger sekali saat ditekan
+                    let now = Instant::now();
+                    let can_trigger = self.morse_last_custom_time.map_or(true, |t| {
+                        now.duration_since(t).as_secs_f32() >= MORSE_CUSTOM_KEY_INTERVAL_SECS
+                    });
                     for i in 0..3 {
                         if let Some(key) = self.morse_custom_keys[i] {
                             let is_down = ctx.input(|i| i.key_down(key));
-                            if is_down && !self.morse_custom_pressed[i] && !self.morse_pressed {
+                            if is_down && !self.morse_custom_pressed[i] && !self.morse_pressed && can_trigger {
                                 self.add_morse_symbol('.');
+                                self.morse_last_custom_time = Some(now);
                             }
                             self.morse_custom_pressed[i] = is_down;
                         }
@@ -764,8 +769,9 @@ impl eframe::App for App {
                     for i in 0..3 {
                         if let Some(key) = self.morse_custom_keys_dah[i] {
                             let is_down = ctx.input(|i| i.key_down(key));
-                            if is_down && !self.morse_custom_dah_pressed[i] && !self.morse_pressed {
+                            if is_down && !self.morse_custom_dah_pressed[i] && !self.morse_pressed && can_trigger {
                                 self.add_morse_symbol('-');
+                                self.morse_last_custom_time = Some(now);
                             }
                             self.morse_custom_dah_pressed[i] = is_down;
                         }
