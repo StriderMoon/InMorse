@@ -818,14 +818,17 @@ impl eframe::App for App {
                 ui.separator();
 
                 let device_height = 400.0;
+                let has_joystick = !self.pads.pads().is_empty();
 
                 ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("Joystick").strong());
-                        ui.add_space(4.0);
-                        joystick_view::show(ui, &self.pads, device_height);
-                    });
-                    ui.add_space(12.0);
+                    if has_joystick {
+                        ui.vertical(|ui| {
+                            ui.label(egui::RichText::new("Joystick").strong());
+                            ui.add_space(4.0);
+                            joystick_view::show(ui, &self.pads, device_height);
+                        });
+                        ui.add_space(12.0);
+                    }
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("Keyboard").strong());
                         ui.add_space(4.0);
