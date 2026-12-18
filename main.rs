@@ -836,8 +836,8 @@ impl eframe::App for App {
 
                 let has_joystick = !self.pads.pads().is_empty();
                 let panel_count = if has_joystick { 3 } else { 2 };
-                let panel_w = (ui.available_width() - 24.0) / panel_count as f32;
-                let panel_h = ui.available_height() - 40.0;
+                let panel_w = ((ui.available_width() - 24.0) / panel_count as f32).max(100.0);
+                let panel_h = (ui.available_height() - 40.0).max(200.0);
 
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
