@@ -845,7 +845,7 @@ impl eframe::App for App {
                         Vec2::new(panel_w, panel_h),
                         Sense::hover(),
                     );
-                    ui.label(egui::RichText::new("Keyboard").strong());
+                    ui.label(egui::RichText::new("Input Key").strong());
                     ui.add_space(4.0);
                     keyboard_view::show(ui, &self.input, kbd_rect);
 
@@ -860,7 +860,7 @@ impl eframe::App for App {
                         ui.set_min_width(right_w);
                         ui.set_max_width(right_w);
 
-                        ui.label(egui::RichText::new("Mouse").strong());
+                        ui.label(egui::RichText::new("Input Key").strong());
                         ui.add_space(4.0);
                         let (mouse_rect, _) = ui.allocate_exact_size(
                             Vec2::new(right_w, half_h),
@@ -871,7 +871,7 @@ impl eframe::App for App {
                         ui.add_space(12.0);
 
                         if has_joystick {
-                            ui.label(egui::RichText::new("Joystick").strong());
+                            ui.label(egui::RichText::new("Input Key").strong());
                             ui.add_space(4.0);
                             let (joy_rect, _) = ui.allocate_exact_size(
                                 Vec2::new(right_w, half_h),
