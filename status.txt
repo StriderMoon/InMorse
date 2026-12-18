@@ -1,4 +1,0 @@
-xbox main=264962
-captured 1076x807 ok=Trueps main=658204
-captured 1076x807 ok=Trueswitch main=1117074
-captured 1382x754 ok=True

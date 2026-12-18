@@ -221,7 +221,7 @@ impl App {
             loop_enabled: false,
             looping: false,
             loop_resume_at: None,
-            history_visible: true,
+            history_visible: false,
             last_source: None,
             mode_area: Rect::NOTHING,
             history_area: Rect::NOTHING,
