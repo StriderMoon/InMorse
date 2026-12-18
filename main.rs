@@ -30,8 +30,6 @@ const MORSE_WORD_GAP_SECS: f32 = 1.5;
 const HISTORY_LIMIT: usize = 10;
 // Jeda antar pengulangan di mode loop
 const LOOP_PAUSE_SECS: f32 = 0.8;
-// Lama sorotan sumber input saat input baru masuk
-const SOURCE_FLASH_SECS: f32 = 1.0;
 
 /// Daftar kode morse yang ditampilkan sebagai referensi di mode morse.
 const MORSE_TABLE: &[(char, &str)] = &[
@@ -164,17 +162,6 @@ enum InputSource {
     Mouse,
     Joystick,
     Text,
-}
-
-impl InputSource {
-    fn name(self) -> &'static str {
-        match self {
-            InputSource::Keyboard => "Keyboard",
-            InputSource::Mouse => "Mouse",
-            InputSource::Joystick => "Joystick",
-            InputSource::Text => "Teks",
-        }
-    }
 }
 
 struct App {
@@ -489,41 +476,6 @@ impl App {
             self.handle_input(l, b, src);
         }
     }
-
-    /// Indikator keyboard, mouse, dan joystick di mode input langsung.
-    fn show_source_indicator(&self, ui: &mut egui::Ui) {
-        let flash = self
-            .current
-            .as_ref()
-            .map(|(_, _, t)| t.elapsed().as_secs_f32() < SOURCE_FLASH_SECS)
-            .unwrap_or(false);
-        ui.horizontal(|ui| {
-            for source in [InputSource::Keyboard, InputSource::Mouse, InputSource::Joystick] {
-                let active = self.last_source == Some(source);
-                let (fill, text_color) = if active && flash {
-                    (Color32::from_rgb(255, 200, 60), Color32::from_rgb(25, 25, 25))
-                } else if active {
-                    (Color32::from_rgb(110, 90, 40), Color32::WHITE)
-                } else {
-                    (Color32::from_gray(45), Color32::from_gray(160))
-                };
-                let response = ui.allocate_response(Vec2::new(118.0, 44.0), Sense::hover());
-                let painter = ui.painter_at(response.rect);
-                painter.rect_filled(response.rect, 8.0, fill);
-                painter.text(
-                    response.rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    source.name(),
-                    egui::FontId::proportional(15.0),
-                    text_color,
-                );
-            }
-        });
-        match self.last_source {
-            Some(src) => ui.label(format!("Input terakhir berasal dari: {}", src.name())),
-            None => ui.label("Belum ada input."),
-        };
-    }
 }
 
 fn bits_string(byte: u8) -> String {
@@ -623,12 +575,11 @@ impl eframe::App for App {
             ui.separator();
 
             match self.mode {
-                Mode::Direct => {
-                    ui.label("Tekan keyboard, klik mouse, atau gerakkan joystick.");
-                    ui.label("Input diproses segera.");
-                    ui.add_space(8.0);
-                    self.show_source_indicator(ui);
-                }
+                    Mode::Direct => {
+                        ui.label("Tekan keyboard, klik mouse, atau gerakkan joystick.");
+                        ui.label("Input diproses segera.");
+                        ui.add_space(8.0);
+                    }
                 Mode::HoldRelease => {
                     ui.label(
                         "Tulis teks di bawah, lalu tahan tombol Release dan lepaskan \
