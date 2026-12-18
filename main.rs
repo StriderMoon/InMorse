@@ -814,23 +814,25 @@ impl eframe::App for App {
             }
 
             if self.mode == Mode::Direct {
-                ui.add_space(10.0);
-                ui.separator();
-
-                // Nama device joystick di atas kanan
+                // Nama device joystick di baris paling atas kanan
                 if let Some(pad) = self.pads.active_pad() {
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "Jenis: {}  ({})",
-                                pad.kind.label(),
-                                pad.name
-                            ))
-                            .strong()
-                            .color(egui::Color32::from_rgb(255, 210, 40)),
-                        );
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "Jenis: {}  ({})",
+                                    pad.kind.label(),
+                                    pad.name
+                                ))
+                                .strong()
+                                .color(egui::Color32::from_rgb(255, 210, 40)),
+                            );
+                        });
                     });
                 }
+
+                ui.add_space(6.0);
+                ui.separator();
 
                 let has_joystick = !self.pads.pads().is_empty();
                 let panel_count = if has_joystick { 3 } else { 2 };
