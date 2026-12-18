@@ -76,11 +76,9 @@ impl InputState {
                 };
                 *flag = *pressed;
             }
-            Event::MouseWheel { delta, .. } => {
-                if delta.y != 0.0 {
-                    self.wheel_dir = delta.y.signum();
-                    self.wheel_until = Some(Instant::now() + WHEEL_FLASH);
-                }
+            Event::MouseWheel { delta, .. } if delta.y != 0.0 => {
+                self.wheel_dir = delta.y.signum();
+                self.wheel_until = Some(Instant::now() + WHEEL_FLASH);
             }
             _ => {}
         }

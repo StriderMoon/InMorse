@@ -699,7 +699,7 @@ impl eframe::App for App {
                     let pointer_down = response.is_pointer_button_down_on();
                     let space_down = ctx.input(|i| i.key_down(Key::Space));
                     let custom_down = self.morse_custom_keys.iter().any(|&key| {
-                        key.map_or(false, |k| ctx.input(|i| i.key_down(k)))
+                        key.is_some_and(|k| ctx.input(|i| i.key_down(k)))
                     });
                     self.update_morse_press(pointer_down || space_down || custom_down);
 
