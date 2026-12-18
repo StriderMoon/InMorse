@@ -817,60 +817,29 @@ impl eframe::App for App {
                 ui.add_space(10.0);
                 ui.separator();
 
+                let device_height = 400.0;
                 let has_joystick = !self.pads.pads().is_empty();
-                let panel_w = ui.available_width() / 2.0;
 
                 ui.horizontal(|ui| {
-                    // Container 1: Keyboard
-                    egui::Frame::none()
-                        .inner_margin(8.0)
-                        .show(ui, |ui| {
-                            ui.set_min_width(panel_w);
-                            ui.set_max_width(panel_w);
-                            ui.label(egui::RichText::new("Keyboard").strong());
-                            ui.add_space(4.0);
-                            let h = ui.available_height();
-                            keyboard_view::show(ui, &self.input, h);
-                        });
-
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("Keyboard").strong());
+                        ui.add_space(4.0);
+                        keyboard_view::show(ui, &self.input, device_height);
+                    });
                     ui.add_space(12.0);
-
-                    // Container 2: Mouse dan Joystick
-                    egui::Frame::none()
-                        .inner_margin(8.0)
-                        .show(ui, |ui| {
-                            ui.set_min_width(panel_w);
-                            ui.set_max_width(panel_w);
-
-                            if has_joystick {
-                                // Split 50:50 vertically
-                                let half_h = (ui.available_height() - 4.0) / 2.0;
-
-                                ui.vertical(|ui| {
-                                    ui.set_min_width(panel_w);
-                                    ui.set_max_width(panel_w);
-                                    ui.label(egui::RichText::new("Joystick").strong());
-                                    ui.add_space(4.0);
-                                    joystick_view::show(ui, &self.pads, half_h);
-                                });
-
-                                ui.add_space(12.0);
-
-                                ui.vertical(|ui| {
-                                    ui.set_min_width(panel_w);
-                                    ui.set_max_width(panel_w);
-                                    ui.label(egui::RichText::new("Mouse").strong());
-                                    ui.add_space(4.0);
-                                    mouse_view::show(ui, &self.input, half_h);
-                                });
-                            } else {
-                                // Mouse memenuhi container
-                                ui.label(egui::RichText::new("Mouse").strong());
-                                ui.add_space(4.0);
-                                let h = ui.available_height();
-                                mouse_view::show(ui, &self.input, h);
-                            }
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("Mouse").strong());
+                        ui.add_space(4.0);
+                        mouse_view::show(ui, &self.input, device_height);
+                    });
+                    if has_joystick {
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            ui.label(egui::RichText::new("Joystick").strong());
+                            ui.add_space(4.0);
+                            joystick_view::show(ui, &self.pads, device_height);
                         });
+                    }
                 });
 
                 ui.add_space(6.0);
