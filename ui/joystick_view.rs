@@ -68,15 +68,6 @@ pub fn show(ui: &mut egui::Ui, pads: &PadTracker, max_height: f32) -> Option<usi
         return selected;
     };
 
-    ui.horizontal_wrapped(|ui| {
-        ui.label(
-            RichText::new(format!("Jenis: {}", pad.kind.label()))
-                .strong()
-                .color(ACTIVE),
-        );
-        ui.label(RichText::new(format!("({})", pad.name)).color(MUTED_TEXT));
-    });
-
     let available_w = ui.available_width();
     let scale_w = (available_w / CANVAS_W).clamp(0.55, 1.2);
     let scale_h = (max_height / CANVAS_H).clamp(0.55, 1.2);

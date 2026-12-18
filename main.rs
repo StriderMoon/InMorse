@@ -817,6 +817,21 @@ impl eframe::App for App {
                 ui.add_space(10.0);
                 ui.separator();
 
+                // Nama device joystick di atas kanan
+                if let Some(pad) = self.pads.active_pad() {
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "Jenis: {}  ({})",
+                                pad.kind.label(),
+                                pad.name
+                            ))
+                            .strong()
+                            .color(egui::Color32::from_rgb(255, 210, 40)),
+                        );
+                    });
+                }
+
                 let device_height = 400.0;
                 let has_joystick = !self.pads.pads().is_empty();
 
