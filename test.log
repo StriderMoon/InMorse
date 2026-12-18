@@ -1,0 +1,11 @@
+   Compiling binary-morse v0.1.0 (D:\files)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.62s
+     Running unittests main.rs (target\debug\build\binary-morse/66b241351f632092\out\binary_morse-66b241351f632092.exe)
+
+running 1 test
+content_height=580.80005 viewport_height=624
+test ui::layout_tests::direct_content_includes_mouse_panel ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+EXIT=0 
