@@ -836,6 +836,7 @@ impl eframe::App for App {
                 let panel_count = if has_joystick { 3 } else { 2 };
                 let panel_w = (ui.available_width() - 24.0) / panel_count as f32;
                 let panel_h = ui.available_height() - 40.0;
+                let keyboard_h = panel_h * 1.4;
 
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
@@ -843,7 +844,7 @@ impl eframe::App for App {
                         ui.set_max_width(panel_w);
                         ui.label(egui::RichText::new("Keyboard").strong());
                         ui.add_space(4.0);
-                        keyboard_view::show(ui, &self.input, panel_h);
+                        keyboard_view::show(ui, &self.input, keyboard_h);
                     });
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
