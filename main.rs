@@ -737,15 +737,43 @@ impl eframe::App for App {
                     ui.add_space(10.0);
                     ui.separator();
                     ui.label("Daftar Morse:");
-                    egui::Grid::new("morse_table")
+
+                    // Huruf
+                    ui.label(egui::RichText::new("Huruf:").strong());
+                    egui::Grid::new("morse_table_huruf")
                         .num_columns(3)
                         .spacing([18.0, 4.0])
                         .show(ui, |ui| {
-                            for (index, (ch, code)) in MORSE_TABLE.iter().enumerate() {
-                                ui.monospace(format!("{}", ch));
-                                ui.monospace(format!("{:>5}", code));
-                                if index % 3 == 2 {
-                                    ui.end_row();
+                            let mut col = 0;
+                            for (ch, code) in MORSE_TABLE.iter() {
+                                if ch.is_ascii_alphabetic() {
+                                    ui.monospace(format!("{}", ch));
+                                    ui.monospace(format!("{:>5}", code));
+                                    col += 1;
+                                    if col % 3 == 0 {
+                                        ui.end_row();
+                                    }
+                                }
+                            }
+                        });
+
+                    ui.add_space(6.0);
+
+                    // Angka
+                    ui.label(egui::RichText::new("Angka:").strong());
+                    egui::Grid::new("morse_table_angka")
+                        .num_columns(3)
+                        .spacing([18.0, 4.0])
+                        .show(ui, |ui| {
+                            let mut col = 0;
+                            for (ch, code) in MORSE_TABLE.iter() {
+                                if ch.is_ascii_digit() {
+                                    ui.monospace(format!("{}", ch));
+                                    ui.monospace(format!("{:>5}", code));
+                                    col += 1;
+                                    if col % 3 == 0 {
+                                        ui.end_row();
+                                    }
                                 }
                             }
                         });
