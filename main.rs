@@ -814,44 +814,89 @@ impl eframe::App for App {
             }
 
             if self.mode == Mode::Direct {
-                let has_joystick = !self.pads.pads().is_empty();
+                // Nama device joystick di baris paling atas kanan
+                if let Some(pad) = self.pads.active_pad() {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "Jenis: {}  ({})",
+                                    pad.kind.label(),
+                                    pad.name
+                                ))
+                                .strong()
+                                .color(egui::Color32::from_rgb(255, 210, 40)),
+                            );
+                        });
+                    });
+                }
 
-                let center_width = ui.available_width();
-                let center_height = (ui.available_height() - 40.0).max(200.0);
+                ui.add_space(6.0);
+                ui.separator();
+
+                let has_joystick = !self.pads.pads().is_empty();
+                let panel_w = ((ui.available_width() - 24.0) * 0.60).max(150.0);
+                let right_w = ((ui.available_width() - 24.0) * 0.40).max(100.0);
+                let panel_h = (ui.available_height() - 40.0).max(200.0);
 
                 ui.horizontal(|ui| {
-                    ui.add_space((center_width * 0.2).max(20.0));
+                    // Panel 1: Keyboard (lebih lebar)
+                    let (kbd_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(panel_w, panel_h),
+                        Sense::hover(),
+                    );
+                    ui.label(egui::RichText::new("Input Key").strong());
+                    ui.add_space(4.0);
+                    keyboard_view::show(ui, &self.input, kbd_rect);
 
-                    if has_joystick {
-                        // Keyboard di kiri tengah
-                        let kbd_w = (center_width * 0.45).max(150.0);
-                        let (kbd_rect, _) = ui.allocate_exact_size(
-                            Vec2::new(kbd_w, center_height),
+                    ui.add_space(12.0);
+
+                    // Panel 2: Mouse di atas, Joystick di bawah
+                    let right_h = panel_h;
+                    let half_h = ((right_h - 12.0) / 2.0).max(100.0);
+
+                    ui.vertical(|ui| {
+                        ui.set_min_width(right_w);
+                        ui.set_max_width(right_w);
+
+                        ui.label(egui::RichText::new("Input Key").strong());
+                        ui.add_space(4.0);
+                        let (mouse_rect, _) = ui.allocate_exact_size(
+                            Vec2::new(right_w, half_h),
                             Sense::hover(),
                         );
-                        keyboard_view::show(ui, &self.input, kbd_rect);
+                        mouse_view::show(ui, &self.input, mouse_rect);
 
                         ui.add_space(12.0);
 
-                        // Joystick di kanan tengah
-                        let joy_w = (center_width * 0.45).max(150.0);
-                        let (joy_rect, _) = ui.allocate_exact_size(
-                            Vec2::new(joy_w, center_height),
-                            Sense::hover(),
-                        );
-                        joystick_view::show(ui, &self.pads, joy_rect);
-                    } else {
-                        // Keyboard di tengah saat tidak ada joystick
-                        let kbd_w = (center_width * 0.60).max(150.0);
-                        let (kbd_rect, _) = ui.allocate_exact_size(
-                            Vec2::new(kbd_w, center_height),
-                            Sense::hover(),
-                        );
-                        keyboard_view::show(ui, &self.input, kbd_rect);
-                    }
-
-                    ui.add_space((center_width * 0.2).max(20.0));
+                        if has_joystick {
+                            ui.label(egui::RichText::new("Input Key").strong());
+                            ui.add_space(4.0);
+                            let (joy_rect, _) = ui.allocate_exact_size(
+                                Vec2::new(right_w, half_h),
+                                Sense::hover(),
+                            );
+                            joystick_view::show(ui, &self.pads, joy_rect);
+                        }
+                    });
                 });
+
+                ui.add_space(6.0);
+
+                if self.pads.pads().len() > 1 {
+                    ui.label("Pilih joystick aktif:");
+                    let mut activate_id: Option<usize> = None;
+                    for pad in self.pads.pads() {
+                        let is_active = Some(pad.id) == self.pads.active_pad().map(|p| p.id);
+                        let label = format!("{} {}", if is_active { "●" } else { "○" }, pad.name);
+                        if ui.selectable_label(is_active, label).clicked() {
+                            activate_id = Some(pad.id);
+                        }
+                    }
+                    if let Some(id) = activate_id {
+                        self.pads.set_active(id);
+                    }
+                }
             }
 
             if self.audio.is_none() {
