@@ -821,24 +821,24 @@ impl eframe::App for App {
                 let has_joystick = !self.pads.pads().is_empty();
 
                 ui.horizontal(|ui| {
-                    if has_joystick {
-                        ui.vertical(|ui| {
+                    // Kolom kiri: Joystick di atas Mouse
+                    ui.vertical(|ui| {
+                        if has_joystick {
                             ui.label(egui::RichText::new("Joystick").strong());
                             ui.add_space(4.0);
-                            joystick_view::show(ui, &self.pads, device_height);
-                        });
-                        ui.add_space(12.0);
-                    }
+                            joystick_view::show(ui, &self.pads, device_height / 2.0 - 6.0);
+                            ui.add_space(12.0);
+                        }
+                        ui.label(egui::RichText::new("Mouse").strong());
+                        ui.add_space(4.0);
+                        mouse_view::show(ui, &self.input, device_height / 2.0 - 6.0);
+                    });
+                    ui.add_space(12.0);
+                    // Kolom kanan: Keyboard
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("Keyboard").strong());
                         ui.add_space(4.0);
                         keyboard_view::show(ui, &self.input, device_height);
-                    });
-                    ui.add_space(12.0);
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("Mouse").strong());
-                        ui.add_space(4.0);
-                        mouse_view::show(ui, &self.input, device_height);
                     });
                 });
 
