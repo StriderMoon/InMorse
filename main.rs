@@ -837,7 +837,7 @@ impl eframe::App for App {
                 let has_joystick = !self.pads.pads().is_empty();
                 let panel_w = ((ui.available_width() - 24.0) * 0.60).max(150.0);
                 let right_w = ((ui.available_width() - 24.0) * 0.40).max(100.0);
-                let panel_h = 400.0;
+                let panel_h = 300.0;
 
                 ui.horizontal(|ui| {
                     // Panel 1: Keyboard (lebih lebar)
