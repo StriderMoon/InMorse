@@ -1,7 +1,7 @@
 //! Gambar mouse dengan sorotan tombol kiri/kanan, roda, dan tombol samping.
 
 use eframe::egui::{
-    self, Align2, Color32, FontId, Painter, Pos2, Rect, Rounding, Sense, Stroke, Vec2,
+    self, Align2, Color32, FontId, Painter, Pos2, Rect, Rounding, Stroke, Vec2,
 };
 
 use super::palette::*;
@@ -45,14 +45,11 @@ fn draw_button(painter: &Painter, rect: Rect, label: &str, active: bool, roundin
 }
 
 /// Gambar mouse; tombol yang ditekan menyala dan arah scroll ditandai panah.
-/// `max_height` membatasi tinggi panel; lebar mengikuti available width dari parent.
-pub fn show(ui: &mut egui::Ui, input: &InputState, max_height: f32) {
-    let available_w = ui.available_width();
-    let scale_w = (available_w / PANEL_W).clamp(0.5, 1.5);
-    let scale_h = (max_height / PANEL_H).clamp(0.5, 1.5);
+/// `rect` adalah area yang diisi sepenuhnya oleh mouse.
+pub fn show(ui: &mut egui::Ui, input: &InputState, rect: Rect) {
+    let scale_w = rect.width() / PANEL_W;
+    let scale_h = rect.height() / PANEL_H;
     let scale = scale_w.min(scale_h);
-    let size = Vec2::new(PANEL_W * scale, PANEL_H * scale);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, Rounding::same(10.0 * scale), PANEL_BG);
 

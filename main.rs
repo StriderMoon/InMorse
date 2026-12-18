@@ -840,26 +840,44 @@ impl eframe::App for App {
                 let panel_h = (ui.available_height() - 40.0).max(200.0);
 
                 ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_min_width(panel_w);
-                        ui.set_max_width(panel_w);
-                        ui.label(egui::RichText::new("Keyboard").strong());
-                        ui.add_space(4.0);
-                        keyboard_view::show(ui, &self.input, panel_h);
-                    });
+                    // Panel 1: Keyboard
+                    let (kbd_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(panel_w, panel_h),
+                        Sense::hover(),
+                    );
+                    ui.label(egui::RichText::new("Keyboard").strong());
+                    ui.add_space(4.0);
+                    keyboard_view::show(ui, &self.input, kbd_rect);
+
                     ui.add_space(12.0);
+
+                    // Panel 2: Mouse di atas, Joystick di bawah
+                    let right_w = panel_w;
+                    let right_h = panel_h;
+                    let half_h = ((right_h - 12.0) / 2.0).max(100.0);
+
                     ui.vertical(|ui| {
-                        ui.set_min_width(panel_w);
-                        ui.set_max_width(panel_w);
+                        ui.set_min_width(right_w);
+                        ui.set_max_width(right_w);
+
                         ui.label(egui::RichText::new("Mouse").strong());
                         ui.add_space(4.0);
-                        let half_h = ((panel_h - 12.0) / 2.0).max(100.0);
-                        mouse_view::show(ui, &self.input, half_h);
+                        let (mouse_rect, _) = ui.allocate_exact_size(
+                            Vec2::new(right_w, half_h),
+                            Sense::hover(),
+                        );
+                        mouse_view::show(ui, &self.input, mouse_rect);
+
                         ui.add_space(12.0);
+
                         if has_joystick {
                             ui.label(egui::RichText::new("Joystick").strong());
                             ui.add_space(4.0);
-                            joystick_view::show(ui, &self.pads, half_h);
+                            let (joy_rect, _) = ui.allocate_exact_size(
+                                Vec2::new(right_w, half_h),
+                                Sense::hover(),
+                            );
+                            joystick_view::show(ui, &self.pads, joy_rect);
                         }
                     });
                 });

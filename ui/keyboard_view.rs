@@ -1,7 +1,7 @@
 //! Gambar layout keyboard dengan sorotan pada tombol yang sedang ditekan.
 
 use eframe::egui::{
-    self, Align2, FontId, Key, Painter, Pos2, Rect, Rounding, Sense, Stroke, Vec2,
+    self, Align2, FontId, Key, Painter, Pos2, Rect, Rounding, Stroke, Vec2,
 };
 
 use super::palette::*;
@@ -210,23 +210,17 @@ fn draw_key(painter: &Painter, rect: Rect, label: &str, active: bool, unit: f32)
 }
 
 /// Gambar keyboard lengkap; tombol yang sedang ditahan akan menyala.
-/// `max_height` membatasi tinggi panel agar sama dengan perangkat lain.
-pub fn show(ui: &mut egui::Ui, input: &InputState, max_height: f32) {
-    let available = ui.available_width();
-    let mut unit = ((available - 2.0 * PADDING) / TOTAL_UNITS).clamp(22.0, 52.0);
+/// `rect` adalah area yang diisi sepenuhnya oleh keyboard.
+pub fn show(ui: &mut egui::Ui, input: &InputState, rect: Rect) {
+    let padding = PADDING;
+    let inner = rect.shrink(padding);
     let height_units = row_y_units(ROW_BOTTOM.len().min(5)) + 1.0;
-    let mut panel_height = height_units * unit + 2.0 * PADDING;
-    // Susutkan unit jika terlalu tinggi untuk memenuhi max_height
-    if panel_height > max_height {
-        unit = ((max_height - 2.0 * PADDING) / height_units).clamp(22.0, 52.0);
-        panel_height = height_units * unit + 2.0 * PADDING;
-    }
-    let width = TOTAL_UNITS * unit + 2.0 * PADDING;
-    let panel_size = Vec2::new(width, panel_height);
-    let (rect, _) = ui.allocate_exact_size(panel_size, Sense::hover());
+    let unit_w = inner.width() / TOTAL_UNITS;
+    let unit_h = inner.height() / height_units;
+    let unit = unit_w.min(unit_h);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, Rounding::same(10.0), PANEL_BG);
-    let origin = rect.min + Vec2::new(PADDING, PADDING);
+    let origin = rect.min + Vec2::new(padding, padding);
 
     for (row_index, row) in ROWS.iter().enumerate() {
         let y_units = row_y_units(row_index);
