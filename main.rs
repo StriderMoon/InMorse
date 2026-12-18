@@ -835,12 +835,12 @@ impl eframe::App for App {
                 ui.separator();
 
                 let has_joystick = !self.pads.pads().is_empty();
-                let panel_count = if has_joystick { 3 } else { 2 };
-                let panel_w = ((ui.available_width() - 24.0) / panel_count as f32).max(100.0);
+                let panel_w = ((ui.available_width() - 24.0) * 0.60).max(150.0);
+                let right_w = ((ui.available_width() - 24.0) * 0.40).max(100.0);
                 let panel_h = (ui.available_height() - 40.0).max(200.0);
 
                 ui.horizontal(|ui| {
-                    // Panel 1: Keyboard
+                    // Panel 1: Keyboard (lebih lebar)
                     let (kbd_rect, _) = ui.allocate_exact_size(
                         Vec2::new(panel_w, panel_h),
                         Sense::hover(),
@@ -852,7 +852,6 @@ impl eframe::App for App {
                     ui.add_space(12.0);
 
                     // Panel 2: Mouse di atas, Joystick di bawah
-                    let right_w = panel_w;
                     let right_h = panel_h;
                     let half_h = ((right_h - 12.0) / 2.0).max(100.0);
 
