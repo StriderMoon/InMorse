@@ -738,7 +738,7 @@ impl eframe::App for App {
                     ui.separator();
                     ui.label("Daftar Morse:");
                     egui::Grid::new("morse_table")
-                        .num_columns(6)
+                        .num_columns(3)
                         .spacing([18.0, 4.0])
                         .show(ui, |ui| {
                             for (index, (ch, code)) in MORSE_TABLE.iter().enumerate() {
@@ -818,28 +818,21 @@ impl eframe::App for App {
                 ui.separator();
 
                 let device_height = 400.0;
-                let panel_width = (ui.available_width() - 40.0) / 3.0;
 
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_min_width(panel_width);
-                        ui.set_max_width(panel_width);
                         ui.label(egui::RichText::new("Joystick").strong());
                         ui.add_space(4.0);
                         joystick_view::show(ui, &self.pads, device_height);
                     });
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
-                        ui.set_min_width(panel_width);
-                        ui.set_max_width(panel_width);
                         ui.label(egui::RichText::new("Keyboard").strong());
                         ui.add_space(4.0);
                         keyboard_view::show(ui, &self.input, device_height);
                     });
                     ui.add_space(12.0);
                     ui.vertical(|ui| {
-                        ui.set_min_width(panel_width);
-                        ui.set_max_width(panel_width);
                         ui.label(egui::RichText::new("Mouse").strong());
                         ui.add_space(4.0);
                         mouse_view::show(ui, &self.input, device_height);
