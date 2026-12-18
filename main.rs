@@ -673,23 +673,21 @@ impl eframe::App for App {
                     for i in 0..3 {
                         ui.horizontal(|ui| {
                             ui.label(format!("Slot {}:", i + 1));
+                            let is_set = self.morse_custom_keys[i].is_some();
                             ui.text_edit_singleline(&mut self.morse_custom_buffers[i]);
-                            if let Some(key) = self.morse_custom_keys[i] {
-                                ui.label(format!("({:?})", key));
+                            if ui.button("Apply").clicked() && !self.morse_custom_buffers[i].is_empty() {
+                                self.morse_custom_keys[i] = parse_custom_key(&self.morse_custom_buffers[i]);
+                            }
+                            if is_set {
+                                if let Some(key) = self.morse_custom_keys[i] {
+                                    ui.label(format!("({:?})", key)).on_hover_text("Kunci diterapkan");
+                                }
                             }
                             if ui.button("Hapus").clicked() {
                                 self.morse_custom_keys[i] = None;
                                 self.morse_custom_buffers[i].clear();
                             }
                         });
-                        // Parse buffer into Key
-                        let buf = &self.morse_custom_buffers[i];
-                        if !buf.is_empty() {
-                            let parsed = parse_custom_key(buf);
-                            if parsed != self.morse_custom_keys[i] {
-                                self.morse_custom_keys[i] = parsed;
-                            }
-                        }
                     }
 
                     let response =
@@ -815,27 +813,33 @@ impl eframe::App for App {
                 ui.add_space(10.0);
                 ui.separator();
 
-                let device_height = 420.0;
+                let device_height = 400.0;
+                let panel_width = (ui.available_width() - 40.0) / 3.0;
 
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
+                        ui.set_min_width(panel_width);
+                        ui.set_max_width(panel_width);
                         ui.label(egui::RichText::new("Keyboard").strong());
                         ui.add_space(4.0);
                         keyboard_view::show(ui, &self.input, device_height);
                     });
-                    ui.add_space(18.0);
+                    ui.add_space(12.0);
                     ui.vertical(|ui| {
+                        ui.set_min_width(panel_width);
+                        ui.set_max_width(panel_width);
                         ui.label(egui::RichText::new("Mouse").strong());
                         ui.add_space(4.0);
                         mouse_view::show(ui, &self.input, device_height);
                     });
-                    ui.add_space(18.0);
+                    ui.add_space(12.0);
                     ui.vertical(|ui| {
+                        ui.set_min_width(panel_width);
+                        ui.set_max_width(panel_width);
                         ui.label(egui::RichText::new("Joystick").strong());
                         ui.add_space(4.0);
                         joystick_view::show(ui, &self.pads, device_height);
-                    })
-                    .inner;
+                    });
                 });
 
                 if self.pads.pads().len() > 1 {
