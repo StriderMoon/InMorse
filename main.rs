@@ -847,16 +847,15 @@ impl eframe::App for App {
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("Mouse").strong());
                         ui.add_space(4.0);
-                        mouse_view::show(ui, &self.input, device_height);
-                    });
-                    if has_joystick {
+                        let half_h = (device_height - 12.0) / 2.0;
+                        mouse_view::show(ui, &self.input, half_h);
                         ui.add_space(12.0);
-                        ui.vertical(|ui| {
+                        if has_joystick {
                             ui.label(egui::RichText::new("Joystick").strong());
                             ui.add_space(4.0);
-                            joystick_view::show(ui, &self.pads, device_height);
-                        });
-                    }
+                            joystick_view::show(ui, &self.pads, half_h);
+                        }
+                    });
                 });
 
                 ui.add_space(6.0);
