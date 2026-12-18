@@ -1,0 +1,13 @@
+[package]
+name = "binary-morse"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "binary-morse"
+path = "main.rs"
+
+[dependencies]
+eframe = "0.29"   # jendela GUI (egui)
+rodio = "0.19"    # suara
+gilrs = "0.11"    # joystick / gamepad
