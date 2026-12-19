@@ -19,15 +19,18 @@ fn measure_direct_content() -> (f32, f32) {
                 let output = egui::ScrollArea::vertical().show(ui, |ui| {
                     let input = InputState::new();
                     let pads = PadTracker::new();
-                    keyboard_view::show(ui, &input);
+                    let kbd_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 200.0));
+                    keyboard_view::show(ui, &input, kbd_rect);
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.label("Mouse");
-                            mouse_view::show(ui, &input);
+                            let mouse_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 300.0));
+                            mouse_view::show(ui, &input, mouse_rect);
                         });
                         ui.vertical(|ui| {
                             ui.label("Joystick");
-                            joystick_view::show(ui, &pads);
+                            let joy_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 300.0));
+                            let _ = joystick_view::show(ui, &pads, joy_rect);
                         });
                     });
                 });

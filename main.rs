@@ -2,7 +2,9 @@ mod devices;
 mod ui;
 
 use devices::{InputState, PadTracker};
-use eframe::egui::{self, Color32, Event, Key, PointerButton, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{
+    self, Color32, Event, Key, PointerButton, Rect, Sense, Stroke, Vec2,
+};
 use gilrs::{EventType, Gilrs};
 use ui::{joystick_view, keyboard_view, mouse_view};
 use rodio::{
@@ -14,6 +16,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+// ---------- Palet warna produk ----------
+const BG_DARK: Color32 = Color32::from_rgb(18, 20, 26);
+const BG_CARD: Color32 = Color32::from_rgb(28, 32, 42);
+const BG_CARD_HOVER: Color32 = Color32::from_rgb(36, 42, 54);
+const ACCENT: Color32 = Color32::from_rgb(255, 196, 54);
+const ACCENT_TEXT: Color32 = Color32::from_rgb(26, 24, 16);
+const SUCCESS: Color32 = Color32::from_rgb(120, 220, 160);
+const WARNING: Color32 = Color32::from_rgb(255, 140, 80);
+const ERROR: Color32 = Color32::from_rgb(255, 90, 90);
+const TEXT_PRIMARY: Color32 = Color32::from_rgb(230, 234, 242);
+const TEXT_SECONDARY: Color32 = Color32::from_rgb(160, 168, 182);
+const BORDER: Color32 = Color32::from_rgb(60, 68, 82);
+
 // Pengaturan morse: bit "1" = dah (panjang), bit "0" = dit (pendek)
 const DIT: f32 = 0.08;
 const DAH: f32 = 0.24;
@@ -22,9 +37,6 @@ const FREQ: f32 = 700.0;
 
 // Ambang tahan tombol telegraph untuk membedakan titik dan garis
 const MORSE_LONG_PRESS_SECS: f32 = 0.18;
-
-// Jeda minimum antara menekan tombol kustom agar titik tidak terbaca sebagai garis
-const MORSE_CUSTOM_KEY_INTERVAL_SECS: f32 = 0.15;
 // Jeda yang mengakhiri satu huruf morse
 const MORSE_LETTER_GAP_SECS: f32 = 0.7;
 // Jeda yang dianggap spasi antar kata morse
@@ -33,6 +45,9 @@ const MORSE_WORD_GAP_SECS: f32 = 1.5;
 const HISTORY_LIMIT: usize = 10;
 // Jeda antar pengulangan di mode loop
 const LOOP_PAUSE_SECS: f32 = 0.8;
+
+// Glow untuk lampu morse
+const ACCENT_GLOW: Color32 = Color32::from_rgb(255, 196, 54);
 
 /// Daftar kode morse yang ditampilkan sebagai referensi di mode morse.
 const MORSE_TABLE: &[(char, &str)] = &[
@@ -72,6 +87,28 @@ const MORSE_TABLE: &[(char, &str)] = &[
     ('7', "--..."),
     ('8', "---.."),
     ('9', "----."),
+];
+
+/// Kode Morse internasional untuk tanda baca dan simbol tambahan.
+const MORSE_INTERNATIONAL: &[(char, &str)] = &[
+    ('.', ".-.-.-"),
+    (',', "--..--"),
+    ('?', "..--.."),
+    ('\'', ".----."),
+    ('!', "-.-.--"),
+    ('/', "-..-."),
+    ('(', "-.--."),
+    (')', "-.--.-"),
+    ('&', ".-..."),
+    (':', "---..."),
+    (';', "-.-.-."),
+    ('=', "-...-"),
+    ('+', ".-.-."),
+    ('-', "-....-"),
+    ('"', ".-..-."),
+    ('_', "..--.-"),
+    ('$', "...-..-"),
+    ('@', ".--.-."),
 ];
 
 /// Jadwal tiap bit: (nilai bit, waktu mulai, waktu selesai) dalam detik.
@@ -193,13 +230,35 @@ struct App {
     morse_word_gap_committed: bool,
     input: InputState,
     pads: PadTracker,
-    morse_custom_keys: [Option<Key>; 3],
-    morse_custom_buffers: [String; 3],
-    morse_custom_keys_dah: [Option<Key>; 3],
-    morse_custom_buffers_dah: [String; 3],
-    morse_custom_pressed: [bool; 3],
-    morse_custom_dah_pressed: [bool; 3],
-    morse_last_custom_time: Option<Instant>,
+    morse_bind_slots: [Option<Key>; 3],
+    morse_bind_listening: Option<usize>,
+    morse_bind_applied: [bool; 3],
+    show_mode_selector: bool,
+    show_keybind: bool,
+    last_executed: String,
+}
+
+/// Bungkus konten di dalam kartu dengan latar halus dan sudut melengkung.
+fn show_card<F: FnOnce(&mut egui::Ui)>(ui: &mut egui::Ui, title: &str, f: F) {
+    egui::Frame::none()
+        .fill(BG_CARD)
+        .rounding(egui::Rounding::same(12.0))
+        .inner_margin(14.0)
+        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .show(ui, |ui| {
+            if !title.is_empty() {
+                ui.label(
+                    egui::RichText::new(title)
+                        .strong()
+                        .color(ACCENT)
+                        .size(15.0),
+                );
+                ui.add_space(6.0);
+                ui.separator();
+                ui.add_space(8.0);
+            }
+            f(ui);
+        });
 }
 
 impl App {
@@ -233,13 +292,12 @@ impl App {
                 Ok(value) => PadTracker::demo(&value),
                 Err(_) => PadTracker::new(),
             },
-            morse_custom_keys: [None, None, None],
-            morse_custom_buffers: ["".to_string(), "".to_string(), "".to_string()],
-            morse_custom_keys_dah: [None, None, None],
-            morse_custom_buffers_dah: ["".to_string(), "".to_string(), "".to_string()],
-            morse_custom_pressed: [false, false, false],
-            morse_custom_dah_pressed: [false, false, false],
-            morse_last_custom_time: None,
+            morse_bind_slots: [None, None, None],
+            morse_bind_listening: None,
+            morse_bind_applied: [false, false, false],
+            show_mode_selector: false,
+            show_keybind: false,
+            last_executed: String::new(),
         }
     }
 
@@ -341,21 +399,83 @@ impl App {
         }
     }
 
-    /// Langsung menambahkan simbol Morse ke urutan tanpa melalui deteksi tekanan tombol.
-    fn add_morse_symbol(&mut self, symbol: char) {
-        self.morse_sequence.push(symbol);
-        let secs = if symbol == '-' { DAH } else { DIT };
-        if let Some(a) = self.audio.as_mut() {
-            a.play_beep(secs);
+    fn poll_keybind_listening(&mut self, ctx: &egui::Context) {
+        let Some(slot) = self.morse_bind_listening else {
+            return;
+        };
+        let mut captured: Option<Key> = None;
+        ctx.input(|i| {
+            for e in &i.events {
+                if let Event::Key { key, pressed: true, repeat: false, .. } = e {
+                    captured = Some(*key);
+                }
+            }
+        });
+        if let Some(key) = captured {
+            self.morse_bind_slots[slot] = Some(key);
+            self.morse_bind_listening = None;
         }
-        self.morse_last_release = Some(Instant::now());
-        self.morse_word_gap_committed = false;
+    }
+
+    /// Bagian key bind Morse (3 slot) yang dipakai di dalam kartu Mode Morse.
+    fn keybind_section(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("Pengait Kunci Morse").strong().color(ACCENT));
+        ui.label("Tiga slot tombol. Isi setiap slot dengan satu tombol, lalu tekan Terapkan agar tombol tersebut menjadi input morse.");
+        ui.add_space(4.0);
+        egui::Grid::new("morse_keybind")
+            .num_columns(4)
+            .spacing([12.0, 10.0])
+            .show(ui, |ui| {
+                for slot in 0..3 {
+                    let listening = self.morse_bind_listening == Some(slot);
+                    let current = self.morse_bind_slots[slot];
+                    let applied = self.morse_bind_applied[slot];
+                    ui.label(egui::RichText::new(format!("Slot {}", slot + 1)).strong().color(TEXT_PRIMARY));
+                    if listening {
+                        ui.colored_label(WARNING, "Tekan tombol...");
+                    } else {
+                        match current {
+                            Some(k) => ui.label(egui::RichText::new(key_display(k)).color(TEXT_PRIMARY)),
+                            None => ui.label(egui::RichText::new("(Kosong)").color(TEXT_SECONDARY)),
+                        };
+                    }
+                    ui.horizontal(|ui| {
+                        if listening {
+                            ui.label("—");
+                        } else if ui.button("Pilih").clicked() {
+                            self.morse_bind_listening = Some(slot);
+                        } else if ui.button("Hapus").clicked() {
+                            self.morse_bind_slots[slot] = None;
+                            self.morse_bind_applied[slot] = false;
+                        }
+                    });
+                    ui.label(if listening {
+                        egui::RichText::new("Menunggu tombol...").color(WARNING)
+                    } else if applied {
+                        egui::RichText::new("Aktif").color(SUCCESS)
+                    } else {
+                        egui::RichText::new("Belum diterapkan").color(TEXT_SECONDARY)
+                    });
+                    ui.end_row();
+                }
+            });
+        ui.add_space(6.0);
+            ui.horizontal(|ui| {
+            if ui.button("Terapkan").clicked() {
+                for slot in 0..3 {
+                    self.morse_bind_applied[slot] = self.morse_bind_slots[slot].is_some();
+                }
+            }
+            ui.label(egui::RichText::new("Tekan pendek = titik, tekan panjang = garis.")
+                .color(TEXT_SECONDARY).size(12.0).italics());
+        });
     }
 
     /// Menjalankan teks hold-and-release dari awal (dipanggil saat tombol dilepas).
     fn start_hold_run(&mut self) {
         self.run_queue.clear();
         self.queue_hold_text();
+        self.last_executed = self.hold_text.clone();
         self.looping = self.loop_enabled && !self.hold_text.is_empty();
         self.loop_resume_at = None;
     }
@@ -383,9 +503,6 @@ impl App {
         self.morse_press_started = None;
         self.morse_last_release = None;
         self.morse_word_gap_committed = false;
-        self.morse_custom_pressed = [false, false, false];
-        self.morse_custom_dah_pressed = [false, false, false];
-        self.morse_last_custom_time = None;
         self.morse_sequence.clear();
         self.input.clear();
         self.pads.clear_input();
@@ -507,6 +624,7 @@ impl App {
             self.handle_input(l, b, src);
         }
     }
+
 }
 
 fn bits_string(byte: u8) -> String {
@@ -516,11 +634,19 @@ fn bits_string(byte: u8) -> String {
 fn morse_decode(sequence: &str) -> Option<char> {
     MORSE_TABLE
         .iter()
+        .chain(MORSE_INTERNATIONAL.iter())
         .find(|(_, code)| *code == sequence)
         .map(|(ch, _)| *ch)
 }
+
+fn key_display(key: Key) -> String {
+    let s = format!("{:?}", key);
+    s.strip_prefix("Key::").unwrap_or(&s).to_string()
+}
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_keybind_listening(ctx);
+
         if self.mode == Mode::Direct {
             self.poll_gamepad();
             self.poll_keyboard_mouse(ctx);
@@ -564,7 +690,7 @@ impl eframe::App for App {
                 .resizable(false)
                 .exact_width(320.0)
                 .show(ctx, |ui| {
-                    ui.heading("Riwayat");
+                    ui.heading("Riwayat Input");
                     ui.separator();
                     if self.log.is_empty() {
                         ui.label("Belum ada riwayat input.");
@@ -587,485 +713,495 @@ impl eframe::App for App {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.heading("Input Biner dan Morse");
-
-            let mut selected_mode = self.mode;
-            let mode_row = ui.horizontal(|ui| {
-                ui.label("Mode:");
-                ui.radio_value(&mut selected_mode, Mode::Direct, "Input langsung");
-                ui.radio_value(&mut selected_mode, Mode::HoldRelease, "Hold and release");
-                ui.radio_value(&mut selected_mode, Mode::Morse, "Mode morse");
-                ui.separator();
-                ui.checkbox(&mut self.history_visible, "Tampilkan riwayat");
-            });
-            self.mode_area = mode_row.response.rect;
-            if selected_mode != self.mode {
-                self.reset_for_mode(selected_mode);
-            }
-
-            ui.separator();
-
-            match self.mode {
-                    Mode::Direct => {
-                        ui.label("Tekan keyboard, klik mouse, atau gerakkan joystick.");
-                        ui.label("Input diproses segera.");
-                        ui.add_space(8.0);
-                    }
-                Mode::HoldRelease => {
-                    ui.label(
-                        "Tulis teks di bawah, lalu tahan tombol Release dan lepaskan \
-                         untuk mulai menjalankan morse. Aktifkan loop agar input diulang \
-                         terus sampai menekan tombol Berhenti.",
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.hold_text)
-                            .hint_text("Tulis teks di sini")
-                            .desired_width(380.0),
-                    );
-                    ui.checkbox(&mut self.loop_enabled, "Loop (ulang terus sampai Berhenti)");
-                    ui.add_space(8.0);
-
-                    let response =
-                        ui.allocate_response(Vec2::new(300.0, 76.0), Sense::click_and_drag());
-                    let down = response.is_pointer_button_down_on();
-                    if down && !self.hold_holding {
-                        self.hold_holding = true;
-                    }
-                    if !down && self.hold_holding {
-                        self.hold_holding = false;
-                        self.start_hold_run();
-                    }
-
-                    let bg = if self.hold_holding {
-                        Color32::from_rgb(190, 60, 60)
-                    } else {
-                        Color32::from_rgb(70, 130, 80)
-                    };
-                    let painter = ui.painter_at(response.rect);
-                    painter.rect_filled(response.rect, 10.0, bg);
-                    painter.text(
-                        response.rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        if self.hold_holding {
-                            "MENAHAN..."
-                        } else {
-                            "TAHAN & LEPAS UNTUK JALANKAN"
-                        },
-                        egui::FontId::proportional(15.0),
-                        Color32::WHITE,
-                    );
-
-                    ui.add_space(8.0);
-                    if self.looping {
+                // Header aplikasi
+                egui::Frame::none()
+                    .fill(BG_CARD)
+                    .inner_margin(16.0)
+                    .rounding(egui::Rounding::same(14.0))
+                    .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                    .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.colored_label(
-                                Color32::from_rgb(120, 220, 160),
-                                "Mode loop: teks diulang terus.",
+                            ui.label(
+                                egui::RichText::new("Binary Morse")
+                                    .strong()
+                                    .size(28.0)
+                                    .color(ACCENT),
                             );
-                            if ui.button("Berhenti").clicked() {
-                                self.stop_loop();
-                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.checkbox(&mut self.history_visible, "Tampilkan Riwayat Input");
+                            });
                         });
-                    } else if self.hold_holding {
-                        ui.colored_label(
-                            Color32::from_rgb(230, 140, 140),
-                            "Menahan: morse belum dijalankan. Lepaskan tombol untuk menjalankan.",
+                        ui.add_space(8.0);
+                        ui.label(
+                            egui::RichText::new("Keyboard, mouse, dan joystick ditampilkan sebagai biner dan morse")
+                                .color(SUCCESS)
+                                .size(14.0)
+                                .italics(),
                         );
-                    } else if self.run_next_at.is_some() || !self.run_queue.is_empty() {
-                        ui.label("Menjalankan teks...");
-                    } else {
-                        ui.label("Siap. Tahan tombol lalu lepaskan untuk menjalankan teks.");
-                    }
-
-                    ui.label(format!(
-                        "Teks ({} karakter): {}",
-                        self.hold_text.chars().count(),
-                        self.hold_text
-                    ));
-                    if !self.run_queue.is_empty() {
-                        ui.label(format!("Sisa antrean: {}", self.run_queue.len()));
-                    }
-                }
-                    Mode::Morse => {
-                    ui.label(
-                        "Tekan Space bar atau klik-tahan mouse: pendek = titik, panjang = garis.",
-                    );
-                    ui.label(
-                        "Jeda 0.7 detik mengakhiri huruf; jeda 1.5 detik menambah spasi.",
-                    );
-
-                    ui.add_space(6.0);
-                    ui.label(egui::RichText::new("bind key dot").strong());
-                    ui.add_space(2.0);
-                    for i in 0..3 {
-                        ui.horizontal(|ui| {
-                            ui.label(format!("Slot {}:", i + 1));
-                            ui.text_edit_singleline(&mut self.morse_custom_buffers[i]);
-                            // Batasi hanya 1 karakter (huruf atau angka)
-                            if self.morse_custom_buffers[i].len() > 1 {
-                                self.morse_custom_buffers[i].truncate(1);
-                            }
-                            if ui.button("Hapus").clicked() {
-                                self.morse_custom_keys[i] = None;
-                                self.morse_custom_buffers[i].clear();
-                            }
-                        });
-                    }
-
-                    ui.add_space(6.0);
-                    ui.label(egui::RichText::new("bind key dash").strong());
-                    ui.add_space(2.0);
-                    for i in 0..3 {
-                        ui.horizontal(|ui| {
-                            ui.label(format!("Slot {}:", i + 1));
-                            ui.text_edit_singleline(&mut self.morse_custom_buffers_dah[i]);
-                            // Batasi hanya 1 karakter (huruf atau angka)
-                            if self.morse_custom_buffers_dah[i].len() > 1 {
-                                self.morse_custom_buffers_dah[i].truncate(1);
-                            }
-                            if ui.button("Hapus").clicked() {
-                                self.morse_custom_keys_dah[i] = None;
-                                self.morse_custom_buffers_dah[i].clear();
-                            }
-                        });
-                    }
-
-                    ui.add_space(6.0);
-                    if ui.button("Apply semua kunci").clicked() {
-                        for i in 0..3 {
-                            if !self.morse_custom_buffers[i].is_empty() {
-                                self.morse_custom_keys[i] = parse_custom_key(&self.morse_custom_buffers[i]);
-                            }
-                            if !self.morse_custom_buffers_dah[i].is_empty() {
-                                self.morse_custom_keys_dah[i] = parse_custom_key(&self.morse_custom_buffers_dah[i]);
-                            }
-                        }
-                    }
-
-                    let response =
-                        ui.allocate_response(Vec2::new(260.0, 80.0), Sense::click_and_drag());
-                    let pointer_down = response.is_pointer_button_down_on();
-                    let space_down = ctx.input(|i| i.key_down(Key::Space));
-                    let custom_down = self.morse_custom_keys.iter().any(|&key| {
-                        key.is_some_and(|k| ctx.input(|i| i.key_down(k)))
                     });
 
-                    // Tombol pendek (titik) via custom key - trigger sekali saat ditekan
-                    let now = Instant::now();
-                    let can_trigger = self.morse_last_custom_time.map_or(true, |t| {
-                        now.duration_since(t).as_secs_f32() >= MORSE_CUSTOM_KEY_INTERVAL_SECS
-                    });
-                    for i in 0..3 {
-                        if let Some(key) = self.morse_custom_keys[i] {
-                            let is_down = ctx.input(|i| i.key_down(key));
-                            if is_down && !self.morse_custom_pressed[i] && !self.morse_pressed && can_trigger {
-                                self.add_morse_symbol('.');
-                                self.morse_last_custom_time = Some(now);
-                            }
-                            self.morse_custom_pressed[i] = is_down;
-                        }
+                ui.add_space(10.0);
+
+                // Toggle pemilih mode
+                ui.horizontal(|ui| {
+                    let mode_label = if self.show_mode_selector { "Sembunyikan Mode" } else { "Tampilkan Mode" };
+                    if ui.button(mode_label).clicked() {
+                        self.show_mode_selector = !self.show_mode_selector;
                     }
-                    // Tombol panjang (garis) via custom key - trigger sekali saat ditekan
-                    for i in 0..3 {
-                        if let Some(key) = self.morse_custom_keys_dah[i] {
-                            let is_down = ctx.input(|i| i.key_down(key));
-                            if is_down && !self.morse_custom_dah_pressed[i] && !self.morse_pressed && can_trigger {
-                                self.add_morse_symbol('-');
-                                self.morse_last_custom_time = Some(now);
-                            }
-                            self.morse_custom_dah_pressed[i] = is_down;
-                        }
-                    }
-
-                    self.update_morse_press(pointer_down || space_down || custom_down);
-
-                    let lamp_color = if self.morse_pressed {
-                        Color32::from_rgb(255, 210, 40)
-                    } else {
-                        Color32::from_gray(55)
-                    };
-                    let painter = ui.painter_at(response.rect);
-                    painter.circle_filled(response.rect.center(), 34.0, lamp_color);
-                    painter.text(
-                        response.rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        if self.morse_pressed { "NYALA" } else { "TAHAN" },
-                        egui::FontId::proportional(15.0),
-                        Color32::WHITE,
-                    );
-
-                    ui.add_space(12.0);
-                    ui.monospace(format!("Urutan saat ini: {}", self.morse_sequence));
-                    ui.label(format!("Hasil Morse: {}", self.morse_text));
-                    ui.horizontal(|ui| {
-                        if ui.button("Selesai huruf").clicked() {
-                            self.commit_morse_letter();
-                            self.morse_last_release = None;
-                        }
-                        if ui.button("Hapus hasil").clicked() {
-                            self.morse_sequence.clear();
-                            self.morse_text.clear();
-                            self.morse_last_release = None;
-                            self.morse_word_gap_committed = false;
-                        }
-                    });
-
-                    ui.add_space(10.0);
-                    ui.separator();
-                    ui.label("Daftar Morse:");
-
-                    // Huruf
-                    ui.label(egui::RichText::new("Huruf:").strong());
-                    egui::Grid::new("morse_table_huruf")
-                        .num_columns(3)
-                        .spacing([18.0, 4.0])
-                        .show(ui, |ui| {
-                            let mut col = 0;
-                            for (ch, code) in MORSE_TABLE.iter() {
-                                if ch.is_ascii_alphabetic() {
-                                    ui.monospace(format!("{}", ch));
-                                    ui.monospace(format!("{:>5}", code));
-                                    col += 1;
-                                    if col % 3 == 0 {
-                                        ui.end_row();
-                                    }
-                                }
-                            }
-                        });
-
-                    ui.add_space(6.0);
-
-                    // Angka
-                    ui.label(egui::RichText::new("Angka:").strong());
-                    egui::Grid::new("morse_table_angka")
-                        .num_columns(3)
-                        .spacing([18.0, 4.0])
-                        .show(ui, |ui| {
-                            let mut col = 0;
-                            for (ch, code) in MORSE_TABLE.iter() {
-                                if ch.is_ascii_digit() {
-                                    ui.monospace(format!("{}", ch));
-                                    ui.monospace(format!("{:>5}", code));
-                                    col += 1;
-                                    if col % 3 == 0 {
-                                        ui.end_row();
-                                    }
-                                }
-                            }
-                        });
-                }
-            }
-
-            if self.mode != Mode::Morse {
-                let (label, byte, started) = match &self.current {
-                    Some((l, b, t)) => (l.clone(), *b, Some(*t)),
-                    None => ("(belum ada input)".to_string(), 0u8, None),
-                };
-
-                ui.label(egui::RichText::new(&label).size(20.0));
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Biner: {}    Desimal: {}    Hex: 0x{:02X}",
-                        bits_string(byte),
-                        byte,
-                        byte
-                    ))
-                    .monospace()
-                    .size(18.0),
-                );
-                ui.add_space(12.0);
-
-                let sounding: Option<usize> = started.and_then(|s| {
-                    let t = s.elapsed().as_secs_f32();
-                    bit_schedule(byte)
-                        .iter()
-                        .position(|(_, a, b)| t >= *a && t < *b)
                 });
 
-                let (rect, _) =
-                    ui.allocate_exact_size(Vec2::new(8.0 * 64.0, 70.0), Sense::hover());
-                let painter = ui.painter_at(rect);
-                for i in 0..8 {
-                    let bit = (byte >> (7 - i)) & 1 == 1;
-                    let center =
-                        rect.left_center() + Vec2::new(32.0 + i as f32 * 64.0, 0.0);
-                    if bit {
-                        painter.circle_filled(
-                            center,
-                            30.0,
-                            Color32::from_rgba_unmultiplied(255, 200, 0, 70),
-                        );
-                        painter.circle_filled(center, 22.0, Color32::from_rgb(255, 210, 40));
-                    } else {
-                        painter.circle_filled(center, 22.0, Color32::from_gray(45));
-                    }
-                    if sounding == Some(i) {
-                        painter.circle_stroke(
-                            center,
-                            27.0,
-                            Stroke::new(3.0_f32, Color32::WHITE),
-                        );
-                    }
-                    painter.text(
-                        center + Vec2::new(0.0, 40.0),
-                        egui::Align2::CENTER_CENTER,
-                        if bit { "1" } else { "0" },
-                        egui::FontId::monospace(14.0),
-                        Color32::GRAY,
-                    );
+                if self.show_mode_selector {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("Mode:").strong().color(ACCENT));
+                        ui.add_space(8.0);
+                        let mut selected_mode = self.mode;
+                        ui.radio_value(&mut selected_mode, Mode::Direct, egui::RichText::new("Langsung").color(SUCCESS));
+                        ui.radio_value(&mut selected_mode, Mode::HoldRelease, egui::RichText::new("Tahan & Lepas").color(SUCCESS));
+                        ui.radio_value(&mut selected_mode, Mode::Morse, egui::RichText::new("Morse").color(SUCCESS));
+                        if selected_mode != self.mode {
+                            self.reset_for_mode(selected_mode);
+                        }
+                    });
                 }
 
-            }
+                ui.add_space(10.0);
 
-            if self.mode == Mode::Direct {
-                // Nama device joystick di baris paling atas kanan
-                if let Some(pad) = self.pads.active_pad() {
-                    ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                match self.mode {
+                    Mode::Direct => {
+                        // Tampilan biner saat ini (Input Terkini)
+                        show_card(ui, "Input Terkini", |ui| {
+                            let (label, byte, started) = match &self.current {
+                                Some((l, b, t)) => (l.clone(), *b, Some(*t)),
+                                None => ("(Belum ada input)".to_string(), 0u8, None),
+                            };
+
+                            ui.label(egui::RichText::new(&label).strong().size(19.0).color(TEXT_PRIMARY));
+                            ui.add_space(4.0);
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "Jenis: {}  ({})",
-                                    pad.kind.label(),
-                                    pad.name
+                                    "Biner: {}    Desimal: {}    Hex: 0x{:02X}",
+                                    bits_string(byte),
+                                    byte,
+                                    byte
                                 ))
+                                .monospace()
                                 .strong()
-                                .color(egui::Color32::from_rgb(255, 210, 40)),
+                                .size(17.0)
+                                .color(ACCENT),
                             );
-                        });
-                    });
-                }
-
-                ui.add_space(6.0);
-                ui.separator();
-
-                let has_joystick = !self.pads.pads().is_empty();
-                let panel_w = ((ui.available_width() - 24.0) * 0.60).max(150.0);
-                let right_w = ((ui.available_width() - 24.0) * 0.40).max(100.0);
-                let panel_h = 300.0;
-
-                ui.horizontal(|ui| {
-                    // Panel 1: Keyboard (lebih lebar)
-                    let (kbd_rect, _) = ui.allocate_exact_size(
-                        Vec2::new(panel_w, panel_h),
-                        Sense::hover(),
-                    );
-                    ui.add_space(4.0);
-                    keyboard_view::show(ui, &self.input, kbd_rect);
-
-                    ui.add_space(12.0);
-
-                    // Panel 2: Mouse dan Joystick di sebelah kanan, posisi sama (samping kiri-kanan, tinggi penuh)
-                    let right_panel_h = panel_h;
-                    let half_w = ((right_w - 12.0) / 2.0).max(80.0);
-
-                    ui.vertical(|ui| {
-                        ui.set_min_width(right_w);
-                        ui.set_max_width(right_w);
-
-                        ui.horizontal(|ui| {
-                            ui.add_space(4.0);
-                            let (mouse_rect, _) = ui.allocate_exact_size(
-                                Vec2::new(half_w, right_panel_h),
-                                Sense::hover(),
-                            );
-                            mouse_view::show(ui, &self.input, mouse_rect);
-
                             ui.add_space(12.0);
 
-                            if has_joystick {
-                                let (joy_rect, _) = ui.allocate_exact_size(
-                                    Vec2::new(half_w, right_panel_h),
-                                    Sense::hover(),
+                            let sounding: Option<usize> = started.and_then(|s| {
+                                let t = s.elapsed().as_secs_f32();
+                                bit_schedule(byte)
+                                    .iter()
+                                    .position(|(_, a, b)| t >= *a && t < *b)
+                            });
+
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::new(8.0 * 54.0, 72.0), Sense::hover());
+                            let painter = ui.painter_at(rect);
+                            for i in 0..8 {
+                                let bit = (byte >> (7 - i)) & 1 == 1;
+                                let center =
+                                    rect.left_center() + Vec2::new(27.0 + i as f32 * 54.0, 0.0);
+                                if bit {
+                                    painter.circle_filled(center, 28.0, ACCENT_GLOW);
+                                    painter.circle_filled(center, 20.0, Color32::from_rgb(255, 210, 40));
+                                } else {
+                                    painter.circle_filled(center, 20.0, Color32::from_gray(35));
+                                    painter.circle_stroke(center, 20.0, Stroke::new(1.0_f32, BORDER));
+                                }
+                                if sounding == Some(i) {
+                                    painter.circle_stroke(
+                                        center,
+                                        24.0,
+                                        Stroke::new(3.0_f32, Color32::WHITE),
+                                    );
+                                }
+                                painter.text(
+                                    center + Vec2::new(0.0, 34.0),
+                                    egui::Align2::CENTER_CENTER,
+                                    if bit { "1" } else { "0" },
+                                    egui::FontId::monospace(13.0),
+                                    Color32::from_rgb(150, 160, 175),
                                 );
-                                joystick_view::show(ui, &self.pads, joy_rect);
                             }
                         });
-                    });
-                });
 
-                ui.add_space(6.0);
+                        ui.add_space(10.0);
 
-                if self.pads.pads().len() > 1 {
-                    ui.label("Pilih joystick aktif:");
-                    let mut activate_id: Option<usize> = None;
-                    for pad in self.pads.pads() {
-                        let is_active = Some(pad.id) == self.pads.active_pad().map(|p| p.id);
-                        let label = format!("{} {}", if is_active { "●" } else { "○" }, pad.name);
-                        if ui.selectable_label(is_active, label).clicked() {
-                            activate_id = Some(pad.id);
-                        }
+                        show_card(ui, "Input Langsung", |ui| {
+                                ui.label(
+                                    egui::RichText::new("Tekan tombol keyboard, klik mouse, atau gerakkan joystick. Input diproses segera.")
+                                        .color(SUCCESS)
+                                        .size(14.0),
+                                );
+                            ui.add_space(8.0);
+
+                            let panel_h = 300.0;
+                            let total_w = (ui.available_width() - 24.0).max(300.0);
+                            let kbd_w = (total_w * 0.45).max(250.0);
+                            let rest_w = ((total_w - kbd_w - 36.0) / 2.0).max(100.0);
+
+                            let mut selected_pad: Option<usize> = None;
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                     ui.label(egui::RichText::new("Keyboard").strong().color(ACCENT));
+                                    let (kbd_rect, _) = ui.allocate_exact_size(
+                                        Vec2::new(kbd_w, panel_h),
+                                        Sense::hover(),
+                                    );
+                                    keyboard_view::show(ui, &self.input, kbd_rect);
+                                });
+                                ui.add_space(12.0);
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new("Mouse").strong().color(ACCENT));
+                                    let (mouse_rect, _) = ui.allocate_exact_size(
+                                        Vec2::new(rest_w, panel_h),
+                                        Sense::hover(),
+                                    );
+                                    mouse_view::show(ui, &self.input, mouse_rect);
+                                });
+                                ui.add_space(12.0);
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new("Joystick").strong().color(ACCENT));
+                                    let (joy_rect, _) = ui.allocate_exact_size(
+                                        Vec2::new(rest_w, panel_h),
+                                        Sense::hover(),
+                                    );
+                                    if let Some(id) = joystick_view::show(ui, &self.pads, joy_rect) {
+                                        selected_pad = Some(id);
+                                    }
+                                });
+                            });
+                            if let Some(id) = selected_pad {
+                                self.pads.set_active(id);
+                            }
+                        });
                     }
-                    if let Some(id) = activate_id {
-                        self.pads.set_active(id);
+                    Mode::HoldRelease => {
+                        show_card(ui, "Hold and Release", |ui| {
+                            ui.label(
+                                egui::RichText::new("Tulis teks di bawah, lalu tahan tombol dan lepaskan untuk menjalankan morse. Aktifkan loop agar teks diulang terus sampai tombol Berhenti ditekan.")
+                                    .color(TEXT_SECONDARY)
+                                    .size(14.0),
+                            );
+                            ui.add_space(6.0);
+                            ui.add(
+                                    egui::TextEdit::singleline(&mut self.hold_text)
+                                    .hint_text("Ketik teks di sini")
+                                    .desired_width(400.0),
+                            );
+                            ui.checkbox(&mut self.loop_enabled, "Loop (ulang terus sampai Berhenti)");
+                            ui.add_space(8.0);
+
+                            let response =
+                                ui.allocate_response(Vec2::new(320.0, 76.0), Sense::click_and_drag());
+                            let down = response.is_pointer_button_down_on();
+                            if down && !self.hold_holding {
+                                self.hold_holding = true;
+                            }
+                            if !down && self.hold_holding {
+                                self.hold_holding = false;
+                                self.start_hold_run();
+                            }
+
+                            let bg = if self.hold_holding {
+                                ERROR
+                            } else {
+                                SUCCESS
+                            };
+                            let painter = ui.painter_at(response.rect);
+                            painter.rect_filled(response.rect, 12.0, bg);
+                            if self.hold_holding {
+                                painter.circle_filled(response.rect.center(), 12.0, ACCENT_GLOW);
+                            }
+                            painter.text(
+                                response.rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                if self.hold_holding {
+                                    "TEKAN..."
+                                } else {
+                                    "JALANKAN"
+                                },
+                                egui::FontId::proportional(15.0),
+                                Color32::WHITE,
+                            );
+
+                            ui.add_space(8.0);
+                            if self.looping {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        egui::RichText::new("Loop aktif: teks diulang terus.")
+                                            .color(SUCCESS)
+                                            .strong(),
+                                    );
+                                    if ui.button("Berhenti").clicked() {
+                                        self.stop_loop();
+                                    }
+                                });
+                            } else if self.hold_holding {
+                                ui.label(
+                                    egui::RichText::new("Sedang menekan: lepaskan tombol untuk menjalankan.")
+                                        .color(WARNING)
+                                        .strong(),
+                                );
+                            } else if self.run_next_at.is_some() || !self.run_queue.is_empty() {
+                                ui.label(
+                                    egui::RichText::new("Sedang menjalankan...")
+                                        .color(ACCENT)
+                                        .strong(),
+                                );
+                            } else {
+                                ui.label(
+                                    egui::RichText::new("Siap. Tekan dan lepaskan tombol untuk menjalankan teks.")
+                                        .color(TEXT_SECONDARY),
+                                );
+                            }
+
+                            ui.label(
+                                egui::RichText::new(format!("Panjang teks: {} karakter", self.hold_text.chars().count()))
+                                    .color(TEXT_PRIMARY),
+                            );
+                            if !self.run_queue.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(format!("Antrean tersisa: {}", self.run_queue.len()))
+                                        .color(TEXT_SECONDARY),
+                                );
+                            }
+                            if !self.last_executed.is_empty() && self.last_executed == "help" {
+                                ui.add_space(6.0);
+                                ui.separator();
+                                ui.label(
+                                    egui::RichText::new(format!("Terakhir dijalankan: {}", self.last_executed))
+                                        .strong()
+                                        .size(18.0)
+                                        .color(ACCENT),
+                                );
+                            }
+                            ui.add_space(8.0);
+                            ui.separator();
+                            ui.label(egui::RichText::new("Riwayat Input").strong().color(ACCENT));
+                            ui.add_space(4.0);
+                            if self.log.is_empty() {
+                                ui.label(egui::RichText::new("Belum ada riwayat.").color(TEXT_SECONDARY));
+                            }
+                            egui::ScrollArea::vertical().max_height(140.0).show(ui, |ui| {
+                                for e in &self.log {
+                                    ui.monospace(format!(
+                                        "{}  {:<26} {}",
+                                        bits_string(e.byte),
+                                        e.label,
+                                        e.byte
+                                    ));
+                                }
+                            });
+                        });
+                    }
+                    Mode::Morse => {
+                        show_card(ui, "Mode Morse", |ui| {
+                            ui.label(
+                                egui::RichText::new("Tekan Spasi atau klik-tahan mouse: tekan pendek = titik, tekan panjang = garis.")
+                                    .color(TEXT_SECONDARY)
+                                    .size(14.0),
+                            );
+                            ui.label(
+                                egui::RichText::new("Jeda 0,7 detik mengakhiri huruf; jeda 1,5 detik menambah spasi antar kata.")
+                                    .color(TEXT_SECONDARY)
+                                    .size(14.0),
+                            );
+
+                            ui.add_space(6.0);
+                            let response =
+                                ui.allocate_response(Vec2::new(300.0, 90.0), Sense::click_and_drag());
+                            let pointer_down = response.is_pointer_button_down_on();
+                            let space_down = ctx.input(|i| i.key_down(Key::Space));
+                            let bind_down = self
+                                .morse_bind_slots
+                                .iter()
+                                .zip(self.morse_bind_applied)
+                                .filter(|(_, applied)| *applied)
+                                .filter_map(|(k, _)| *k)
+                                .any(|k| ctx.input(|i| i.key_down(k)));
+                            self.update_morse_press(pointer_down || space_down || bind_down);
+
+                            // Lamp morse dengan efek glow
+                            let lamp_color = if self.morse_pressed {
+                                Color32::from_rgb(255, 210, 40)
+                            } else {
+                                Color32::from_gray(45)
+                            };
+                            let painter = ui.painter_at(response.rect);
+                            if self.morse_pressed {
+                                painter.circle_filled(
+                                    response.rect.center(),
+                                    40.0,
+                                    ACCENT_GLOW,
+                                );
+                            }
+                            painter.circle_filled(response.rect.center(), 36.0, lamp_color);
+                            painter.circle_stroke(
+                                response.rect.center(),
+                                37.0,
+                                Stroke::new(2.0_f32, ACCENT),
+                            );
+                            painter.text(
+                                response.rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                if self.morse_pressed { "NYALA" } else { "TEKAN" },
+                                egui::FontId::proportional(16.0),
+                                if self.morse_pressed { ACCENT_TEXT } else { TEXT_PRIMARY },
+                            );
+
+                            ui.add_space(12.0);
+                            ui.separator();
+                            ui.label(
+                                egui::RichText::new(format!("Kode Morse: {}", self.morse_sequence))
+                                    .strong()
+                                    .size(19.0)
+                                    .color(ACCENT),
+                            );
+                            ui.label(
+                                egui::RichText::new(format!("Hasil: {}", self.morse_text))
+                                    .strong()
+                                    .size(22.0)
+                                    .color(SUCCESS),
+                            );
+                            ui.horizontal(|ui| {
+                                if ui.button("Selesaikan Huruf").clicked() {
+                                    self.commit_morse_letter();
+                                    self.morse_last_release = None;
+                                }
+                                if ui.button("Hapus Semua").clicked() {
+                                    self.morse_sequence.clear();
+                                    self.morse_text.clear();
+                                    self.morse_last_release = None;
+                                    self.morse_word_gap_committed = false;
+                                }
+                            });
+
+                            ui.add_space(10.0);
+                            ui.separator();
+
+                            let kb_label = if self.show_keybind { "Sembunyikan Pengait Kunci" } else { "Tampilkan Pengait Kunci" };
+                            if ui.button(kb_label).clicked() {
+                                self.show_keybind = !self.show_keybind;
+                            }
+
+                            if self.show_keybind {
+                                self.keybind_section(ui);
+                            }
+
+                            ui.add_space(10.0);
+                            ui.separator();
+                            ui.label(egui::RichText::new("Daftar Morse — Huruf (A–Z)").strong().color(ACCENT));
+                            ui.add_space(6.0);
+                            egui::Grid::new("morse_letters")
+                                .num_columns(6)
+                                .spacing([20.0, 6.0])
+                                .show(ui, |ui| {
+                                    for (index, (ch, code)) in MORSE_TABLE
+                                        .iter()
+                                        .filter(|(c, _)| c.is_ascii_alphabetic())
+                                        .enumerate()
+                                    {
+                                        ui.label(egui::RichText::new(format!("{}", ch)).strong().color(TEXT_PRIMARY));
+                                        ui.label(egui::RichText::new(format!("{:>5}", code)).monospace().color(SUCCESS));
+                                        if (index + 1) % 6 == 0 {
+                                            ui.end_row();
+                                        }
+                                    }
+                                });
+
+                            ui.add_space(10.0);
+                            ui.separator();
+                            ui.label(egui::RichText::new("Daftar Morse — Angka (0–9)").strong().color(ACCENT));
+                            ui.add_space(6.0);
+                            egui::Grid::new("morse_numbers")
+                                .num_columns(6)
+                                .spacing([20.0, 6.0])
+                                .show(ui, |ui| {
+                                    for (index, (ch, code)) in MORSE_TABLE
+                                        .iter()
+                                        .filter(|(c, _)| c.is_ascii_digit())
+                                        .enumerate()
+                                    {
+                                        ui.label(egui::RichText::new(format!("{}", ch)).strong().color(TEXT_PRIMARY));
+                                        ui.label(egui::RichText::new(format!("{:>5}", code)).monospace().color(SUCCESS));
+                                        if (index + 1) % 6 == 0 {
+                                            ui.end_row();
+                                        }
+                                    }
+                                });
+
+                            ui.add_space(10.0);
+                            ui.separator();
+                             ui.label(egui::RichText::new("Daftar Morse - Simbol & Tanda Baca").strong().color(ACCENT));
+                            ui.add_space(6.0);
+                            egui::Grid::new("morse_international")
+                                .num_columns(6)
+                                .spacing([20.0, 6.0])
+                                .show(ui, |ui| {
+                                    for (index, (ch, code)) in MORSE_INTERNATIONAL.iter().enumerate() {
+                                        ui.label(egui::RichText::new(format!("{}", ch)).strong().color(TEXT_PRIMARY));
+                                        ui.label(egui::RichText::new(format!("{:>5}", code)).monospace().color(SUCCESS));
+                                        if (index + 1) % 6 == 0 {
+                                            ui.end_row();
+                                        }
+                                    }
+                                });
+                        });
                     }
                 }
-            }
+            });
 
             if self.audio.is_none() {
-                ui.colored_label(Color32::LIGHT_RED, "Perangkat audio tidak ditemukan (tanpa suara).");
+                ui.colored_label(ERROR, "Perangkat audio tidak ditemukan (jalan tanpa suara).");
             }
             if self.gilrs.is_none() {
-                ui.colored_label(Color32::LIGHT_RED, "Subsistem joystick tidak tersedia.");
+                ui.colored_label(ERROR, "Subsistem joystick tidak tersedia.");
             }
             });
-        });
 
         ctx.request_repaint(); // polling joystick + animasi lampu
     }
 }
 
-/// Parse string satu karakter menjadi egui::Key. Hanya huruf atau angka tunggal.
-fn parse_custom_key(s: &str) -> Option<Key> {
-    let c = s.trim().chars().next()?;
-    match c.to_ascii_uppercase() {
-        '0' => Some(Key::Num0),
-        '1' => Some(Key::Num1),
-        '2' => Some(Key::Num2),
-        '3' => Some(Key::Num3),
-        '4' => Some(Key::Num4),
-        '5' => Some(Key::Num5),
-        '6' => Some(Key::Num6),
-        '7' => Some(Key::Num7),
-        '8' => Some(Key::Num8),
-        '9' => Some(Key::Num9),
-        'A' => Some(Key::A),
-        'B' => Some(Key::B),
-        'C' => Some(Key::C),
-        'D' => Some(Key::D),
-        'E' => Some(Key::E),
-        'F' => Some(Key::F),
-        'G' => Some(Key::G),
-        'H' => Some(Key::H),
-        'I' => Some(Key::I),
-        'J' => Some(Key::J),
-        'K' => Some(Key::K),
-        'L' => Some(Key::L),
-        'M' => Some(Key::M),
-        'N' => Some(Key::N),
-        'O' => Some(Key::O),
-        'P' => Some(Key::P),
-        'Q' => Some(Key::Q),
-        'R' => Some(Key::R),
-        'S' => Some(Key::S),
-        'T' => Some(Key::T),
-        'U' => Some(Key::U),
-        'V' => Some(Key::V),
-        'W' => Some(Key::W),
-        'X' => Some(Key::X),
-        'Y' => Some(Key::Y),
-        'Z' => Some(Key::Z),
-        _ => None,
-    }
-}
-
 fn main() -> eframe::Result<()> {
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1060.0, 860.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1100.0, 900.0])
+            .with_min_inner_size([800.0, 600.0])
+            .with_title("Binary Morse"),
         ..Default::default()
     };
     eframe::run_native(
         "Binary Morse",
         opts,
-        Box::new(|_cc| Ok(Box::new(App::new()))),
+        Box::new(|cc| {
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        let mut style = (*cc.egui_ctx.style()).clone();
+        style.visuals.widgets.active.bg_fill = ACCENT;
+        style.visuals.widgets.hovered.bg_fill = ACCENT;
+        style.visuals.widgets.inactive.bg_fill = BG_CARD_HOVER;
+        style.visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, ACCENT_TEXT);
+        style.visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, ACCENT_TEXT);
+        style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT_PRIMARY);
+        style.visuals.widgets.noninteractive.bg_fill = BG_CARD;
+        style.visuals.window_fill = BG_DARK;
+        style.visuals.panel_fill = BG_DARK;
+        style.visuals.hyperlink_color = ACCENT;
+        style.visuals.selection.bg_fill = ACCENT;
+        style.visuals.selection.stroke = Stroke::new(1.0_f32, ACCENT_TEXT);
+        style.spacing.button_padding = Vec2::new(12.0, 8.0);
+        style.spacing.item_spacing = Vec2::new(10.0, 10.0);
+        style.spacing.indent = 24.0;
+        style.text_styles.get_mut(&egui::TextStyle::Body).unwrap().size = 14.0;
+        style.text_styles.get_mut(&egui::TextStyle::Heading).unwrap().size = 20.0;
+        style.text_styles.get_mut(&egui::TextStyle::Monospace).unwrap().size = 14.0;
+        cc.egui_ctx.set_style(style);
+        Ok(Box::new(App::new()))
+    }),
     )
 }
