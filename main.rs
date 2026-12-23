@@ -3,7 +3,7 @@ mod ui;
 
 use devices::{InputState, PadTracker};
 use eframe::egui::{
-    self, Color32, Event, Key, PointerButton, Rect, Sense, Stroke, Vec2,
+    self, Color32, Event, Key, PointerButton, Pos2, Rect, Sense, Stroke, Vec2,
 };
 use gilrs::{EventType, Gilrs};
 use ui::{joystick_view, keyboard_view, mouse_view};
@@ -193,6 +193,7 @@ enum Mode {
     Direct,
     HoldRelease,
     Morse,
+    Game,
 }
 
 /// Asal input terakhir (untuk indikator di mode input langsung).
@@ -236,6 +237,15 @@ struct App {
     show_mode_selector: bool,
     show_keybind: bool,
     last_executed: String,
+    // Game state (Artillery Morse)
+    game_enemies: Vec<(u8, u8, u8, u8)>, // (large_row, large_col, small_row, small_col) 0-indexed
+    game_over: bool,
+    game_message: String,
+    game_coord_text: String,
+    game_morse_sequence: String,
+    game_morse_pressed: bool,
+    game_morse_press_started: Option<Instant>,
+    game_morse_last_release: Option<Instant>,
 }
 
 /// Bungkus konten di dalam kartu dengan latar halus dan sudut melengkung.
@@ -298,6 +308,14 @@ impl App {
             show_mode_selector: false,
             show_keybind: false,
             last_executed: String::new(),
+            game_enemies: spawn_initial_enemies(),
+            game_over: false,
+            game_message: String::new(),
+            game_coord_text: String::new(),
+            game_morse_sequence: String::new(),
+            game_morse_pressed: false,
+            game_morse_press_started: None,
+            game_morse_last_release: None,
         }
     }
 
@@ -347,6 +365,80 @@ impl App {
         let decoded = morse_decode(&self.morse_sequence).unwrap_or('?');
         self.morse_text.push(decoded);
         self.morse_sequence.clear();
+    }
+
+    /// Proses tembakan pemain dalam mode game: cek koin, hit/miss, gerakkan musuh jika miss.
+    fn process_game_shot(&mut self) {
+        let coord = self.game_coord_text.trim();
+        let target = match parse_game_coordinate(coord) {
+            Some(t) => t,
+            None => {
+                self.game_message = format!("Koordinat '{}' tidak valid. Gunakan format A-5-3-7.", coord);
+                self.game_coord_text.clear();
+                self.game_morse_sequence.clear();
+                return;
+            }
+        };
+        self.game_coord_text.clear();
+        self.game_morse_sequence.clear();
+
+        let (tlr, tlc, tsr, tsc) = target;
+        let mut hit = false;
+        if let Some(idx) = self.game_enemies.iter().position(|e| *e == (tlr, tlc, tsr, tsc)) {
+            self.game_enemies.remove(idx);
+            hit = true;
+        }
+
+        if hit {
+            self.game_message = format!(
+                "Tembakan tepat! Musuh di {}-{}-{}-{} hancur.",
+                (b'A' + tlr) as char, tlc + 1, tsr + 1, tsc + 1
+            );
+        } else {
+            self.game_message = format!(
+                "Tembakan melenceng di {}-{}-{}-{}! Musuh bergerak.",
+                (b'A' + tlr) as char, tlc + 1, tsr + 1, tsc + 1
+            );
+            // Gerakkan setiap musuh +1 grid secara acak
+            use std::collections::HashSet;
+            let mut seed: u32 = 98765;
+            let mut moved: Vec<(u8, u8, u8, u8)> = Vec::new();
+            let mut seen: HashSet<(u8, u8, u8, u8)> = HashSet::new();
+            for (lr, lc, sr, sc) in &self.game_enemies {
+                seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+                let nlr = (*lr + (seed % 3) as u8) % 9;
+                seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+                let nlc = (*lc + (seed % 3) as u8) % 9;
+                seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+                let nsr = (*sr + (seed % 3) as u8) % 10;
+                seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+                let nsc = (*sc + (seed % 3) as u8) % 10;
+                let mut newpos = (nlr, nlc, nsr, nsc);
+                if !seen.insert(newpos) {
+                    // Tabrakan: cari posisi kosong
+                    for attempt in 0..20 {
+                        seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+                        let alt = (
+                            (*lr + attempt as u8) % 9,
+                            (*lc + attempt as u8) % 9,
+                            (*sr + attempt as u8) % 10,
+                            (*sc + attempt as u8) % 10,
+                        );
+                        if seen.insert(alt) {
+                            newpos = alt;
+                            break;
+                        }
+                    }
+                }
+                moved.push(newpos);
+            }
+            self.game_enemies = moved;
+        }
+
+        if self.game_enemies.is_empty() {
+            self.game_over = true;
+            self.game_message = "Semua musuh telah hancur! Misi berhasil.".to_string();
+        }
     }
 
     fn update_morse_timing(&mut self) {
@@ -643,6 +735,105 @@ fn key_display(key: Key) -> String {
     let s = format!("{:?}", key);
     s.strip_prefix("Key::").unwrap_or(&s).to_string()
 }
+
+/// Hasilkan posisi musuh awal secara acak (3 musuh).
+fn spawn_initial_enemies() -> Vec<(u8, u8, u8, u8)> {
+    use std::collections::HashSet;
+    let mut enemies: Vec<(u8, u8, u8, u8)> = Vec::new();
+    let mut seen: HashSet<(u8, u8, u8, u8)> = HashSet::new();
+    let mut seed: u32 = 12345;
+    while enemies.len() < 3 {
+        seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+        let lr = ((seed >> 16) % 9) as u8;
+        seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+        let lc = ((seed >> 16) % 9) as u8;
+        seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+        let sr = ((seed >> 16) % 10) as u8;
+        seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+        let sc = ((seed >> 16) % 10) as u8;
+        let pos = (lr, lc, sr, sc);
+        if seen.insert(pos) {
+            enemies.push(pos);
+        }
+    }
+    enemies
+}
+
+/// Parse koordinat dalam format "A-5-3-7" ke (large_row, large_col, small_row, small_col) 0-indexed.
+fn parse_game_coordinate(s: &str) -> Option<(u8, u8, u8, u8)> {
+    let s = s.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = s.split('-').collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let lr_char = parts[0].chars().next()?;
+    let lr = (lr_char as u8).checked_sub(b'A')?;
+    if lr >= 9 {
+        return None;
+    }
+    let lc: u8 = parts[1].parse().ok()?;
+    if lc < 1 || lc > 9 {
+        return None;
+    }
+    let sr: u8 = parts[2].parse().ok()?;
+    if sr < 1 || sr > 10 {
+        return None;
+    }
+    let sc: u8 = parts[3].parse().ok()?;
+    if sc < 1 || sc > 10 {
+        return None;
+    }
+    Some((lr, lc - 1, sr - 1, sc - 1))
+}
+
+/// Commit urutan Morse saat ini ke teks koordinat game.
+fn commit_game_morse_letter(seq: &str, text: &mut String) {
+    if seq.is_empty() {
+        return;
+    }
+    let decoded = morse_decode(seq).unwrap_or('?');
+    text.push(decoded);
+}
+
+/// Proses tekan tombol Morse untuk mode game (terpisah dari mode Morse biasa).
+fn update_game_morse_press(
+    down: bool,
+    pressed: &mut bool,
+    press_started: &mut Option<Instant>,
+    sequence: &mut String,
+    last_release: &mut Option<Instant>,
+    audio: &mut Option<Audio>,
+) {
+    let now = Instant::now();
+    if down && !*pressed {
+        *pressed = true;
+        *press_started = Some(now);
+        *last_release = None;
+        if let Some(a) = audio.as_mut() {
+            a.start_tone();
+        }
+    } else if !down && *pressed {
+        let mut beep: Option<f32> = None;
+        if let Some(started) = *press_started {
+            let is_dah = started.elapsed().as_secs_f32() >= MORSE_LONG_PRESS_SECS;
+            sequence.push(if is_dah { '-' } else { '.' });
+            beep = Some(if is_dah { DAH } else { DIT });
+        }
+        if let Some(a) = audio.as_mut() {
+            a.stop_tone();
+            if let Some(secs) = beep {
+                a.play_beep(secs);
+            }
+        }
+        *pressed = false;
+        *press_started = None;
+        *last_release = Some(now);
+    }
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_keybind_listening(ctx);
@@ -683,6 +874,23 @@ impl eframe::App for App {
         }
         if self.mode == Mode::Morse {
             self.update_morse_timing();
+        }
+
+        if self.mode == Mode::Game {
+            // Timing untuk input Morse game (commit huruf setelah jeda).
+            if let Some(released_at) = self.game_morse_last_release {
+                let elapsed = released_at.elapsed().as_secs_f32();
+                if elapsed >= MORSE_LETTER_GAP_SECS
+                    && !self.game_morse_sequence.is_empty()
+                {
+                    commit_game_morse_letter(
+                        &self.game_morse_sequence,
+                        &mut self.game_coord_text,
+                    );
+                    self.game_morse_sequence.clear();
+                    self.game_morse_last_release = None;
+                }
+            }
         }
 
         if self.history_visible {
@@ -1151,6 +1359,243 @@ impl eframe::App for App {
                                         }
                                     }
                                 });
+                        });
+                    }
+                    Mode::Game => {
+                        show_card(ui, "Artillery Morse — Target Musuh", |ui| {
+                            if self.game_over {
+                                ui.label(
+                                    egui::RichText::new("SEMUA MUSUH TERHANCUR")
+                                        .strong()
+                                        .size(24.0)
+                                        .color(SUCCESS),
+                                );
+                                ui.label(
+                                    egui::RichText::new(&self.game_message)
+                                        .size(16.0)
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.add_space(12.0);
+                                ui.horizontal(|ui| {
+                                    if ui.button("Mulai Lagi").clicked() {
+                                        self.game_enemies = spawn_initial_enemies();
+                                        self.game_over = false;
+                                        self.game_message = String::new();
+                                        self.game_coord_text = String::new();
+                                        self.game_morse_sequence = String::new();
+                                    }
+                                    if ui.button("Keluar dari Game").clicked() {
+                                        self.mode = Mode::Direct;
+                                        self.game_over = false;
+                                    }
+                                });
+                                return;
+                            }
+
+                            // Petunjuk
+                            ui.label(
+                                egui::RichText::new("Masukkan koordinat tembak dengan kode Morse.")
+                                    .color(TEXT_SECONDARY)
+                                    .size(14.0),
+                            );
+                            ui.label(
+                                egui::RichText::new("Format: HurufBarisAngkaKolom-BarisKecil-KolomKecil (contoh: A-5-3-7)")
+                                    .color(TEXT_SECONDARY)
+                                    .size(12.0)
+                                    .italics(),
+                            );
+                            ui.label(
+                                egui::RichText::new(format!("Musuh tersisa: {}", self.game_enemies.len()))
+                                    .strong()
+                                    .color(if self.game_enemies.len() <= 1 { WARNING } else { TEXT_PRIMARY }),
+                            );
+                            if !self.game_message.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(&self.game_message)
+                                        .size(14.0)
+                                        .color(if self.game_message.contains("Tembakan") && self.game_message.contains("tepat") { SUCCESS } else { WARNING }),
+                                );
+                            }
+                            ui.add_space(8.0);
+
+                            // Input Morse untuk koordinat game
+                            ui.label(
+                                egui::RichText::new("Kode Morse Saat Ini:").strong().color(ACCENT),
+                            );
+                            let game_response =
+                                ui.allocate_response(Vec2::new(300.0, 90.0), Sense::click_and_drag());
+                            let game_pointer_down = game_response.is_pointer_button_down_on();
+                            let game_space_down = ctx.input(|i| i.key_down(Key::Space));
+                            let game_bind_down = self
+                                .morse_bind_slots
+                                .iter()
+                                .zip(self.morse_bind_applied)
+                                .filter(|(_, applied)| *applied)
+                                .filter_map(|(k, _)| *k)
+                                .any(|k| ctx.input(|i| i.key_down(k)));
+                            update_game_morse_press(
+                                game_pointer_down || game_space_down || game_bind_down,
+                                &mut self.game_morse_pressed,
+                                &mut self.game_morse_press_started,
+                                &mut self.game_morse_sequence,
+                                &mut self.game_morse_last_release,
+                                &mut self.audio,
+                            );
+
+                            let game_lamp_color = if self.game_morse_pressed {
+                                Color32::from_rgb(255, 210, 40)
+                            } else {
+                                Color32::from_gray(45)
+                            };
+                            let game_painter = ui.painter_at(game_response.rect);
+                            if self.game_morse_pressed {
+                                game_painter.circle_filled(
+                                    game_response.rect.center(),
+                                    40.0,
+                                    ACCENT_GLOW,
+                                );
+                            }
+                            game_painter.circle_filled(game_response.rect.center(), 36.0, game_lamp_color);
+                            game_painter.circle_stroke(
+                                game_response.rect.center(),
+                                37.0,
+                                Stroke::new(2.0_f32, ACCENT),
+                            );
+                            game_painter.text(
+                                game_response.rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                if self.game_morse_pressed { "NYALA" } else { "TEKAN" },
+                                egui::FontId::proportional(16.0),
+                                if self.game_morse_pressed { ACCENT_TEXT } else { TEXT_PRIMARY },
+                            );
+
+                            ui.add_space(8.0);
+                            ui.label(
+                                egui::RichText::new(format!("Urutan: {}", self.game_morse_sequence))
+                                    .strong()
+                                    .size(16.0)
+                                    .color(ACCENT),
+                            );
+                            ui.label(
+                                egui::RichText::new(format!("Koordinat: {}", self.game_coord_text))
+                                    .strong()
+                                    .size(18.0)
+                                    .color(SUCCESS),
+                            );
+                            ui.horizontal(|ui| {
+                                if ui.button("Selesaikan Koordinat").clicked() {
+                                    commit_game_morse_letter(
+                                        &self.game_morse_sequence,
+                                        &mut self.game_coord_text,
+                                    );
+                                    self.game_morse_sequence.clear();
+                                    self.process_game_shot();
+                                }
+                                if ui.button("Hapus Koordinat").clicked() {
+                                    self.game_morse_sequence.clear();
+                                    self.game_coord_text.clear();
+                                    self.game_morse_last_release = None;
+                                }
+                            });
+
+                            ui.add_space(12.0);
+                            ui.separator();
+                            ui.label(
+                                egui::RichText::new("Peta Tempur 9x9 (Setiap Petak Berisi Grid 10x10)")
+                                    .strong()
+                                    .color(ACCENT),
+                            );
+                            ui.add_space(6.0);
+
+                            // Render peta 9x9 besar, masing-masing berisi grid kecil 10x10
+                            let cell_size = 8.0;
+                            let large_cell_size = cell_size * 10.0; // 80 px
+                            let gap = 4.0;
+                            let total_size = large_cell_size * 9.0 + gap * 8.0;
+
+                            let (map_rect, _) = ui.allocate_exact_size(
+                                Vec2::new(total_size, total_size),
+                                Sense::hover(),
+                            );
+                            let painter = ui.painter_at(map_rect);
+
+                            // Gambar grid besar
+                            for lr in 0..9u8 {
+                                for lc in 0..9u8 {
+                                    let large_x = map_rect.left()
+                                        + lr as f32 * (large_cell_size + gap);
+                                    let large_y = map_rect.top()
+                                        + lc as f32 * (large_cell_size + gap);
+                                    // Border petak besar
+                                    painter.rect_stroke(
+                                        Rect::from_min_size(
+                                            Pos2::new(large_x, large_y),
+                                            Vec2::splat(large_cell_size),
+                                        ),
+                                        2.0,
+                                        Stroke::new(1.0_f32, BORDER),
+                                    );
+                                    // Label baris besar (huruf) di kiri atas
+                                    let lr_letter = (b'A' + lr) as char;
+                                    painter.text(
+                                        Pos2::new(large_x + 4.0, large_y + 10.0),
+                                        egui::Align2::LEFT_TOP,
+                                        &lr_letter.to_string(),
+                                        egui::FontId::proportional(10.0),
+                                        TEXT_SECONDARY,
+                                    );
+                                    // Label kolom besar (angka) di kiri atas
+                                    painter.text(
+                                        Pos2::new(large_x + large_cell_size - 14.0, large_y + 10.0),
+                                        egui::Align2::RIGHT_TOP,
+                                        &format!("{}", lc + 1),
+                                        egui::FontId::proportional(10.0),
+                                        TEXT_SECONDARY,
+                                    );
+
+                                    // Gambar grid kecil 10x10 di dalam petak besar
+                                    for sr in 0..10u8 {
+                                        for sc in 0..10u8 {
+                                            let sx = large_x + sr as f32 * cell_size;
+                                            let sy = large_y + sc as f32 * cell_size;
+                                            painter.rect_stroke(
+                                                Rect::from_min_size(
+                                                    Pos2::new(sx, sy),
+                                                    Vec2::splat(cell_size),
+                                                ),
+                                                0.0,
+                                                Stroke::new(0.5_f32, Color32::from_gray(30)),
+                                            );
+                                        }
+                                    }
+
+                                    // Tandai musuh dengan titik merah
+                                    for (elr, elc, esr, esc) in &self.game_enemies {
+                                        if *elr == lr && *elc == lc {
+                                            let ex = large_x + *esr as f32 * cell_size + cell_size / 2.0;
+                                            let ey = large_y + *esc as f32 * cell_size + cell_size / 2.0;
+                                            painter.circle_filled(
+                                                Pos2::new(ex, ey),
+                                                cell_size / 2.5,
+                                                ERROR,
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Legend koordinat di bawah peta
+                            ui.add_space(8.0);
+                            ui.label(
+                                egui::RichText::new("Koordinat: [Huruf Baris Besar]-[Angka Kolom Besar]-[Angka Baris Kecil]-[Angka Kolom Kecil]")
+                                    .size(11.0)
+                                    .color(TEXT_SECONDARY),
+                            );
+                            ui.label(
+                                egui::RichText::new("Contoh: A-1-1-1 (kiri atas), I-9-10-10 (kanan bawah)")
+                                    .size(11.0)
+                                    .color(TEXT_SECONDARY),
+                            );
                         });
                     }
                 }
