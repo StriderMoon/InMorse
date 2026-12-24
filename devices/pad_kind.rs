@@ -35,16 +35,6 @@ pub struct PadLabels {
 }
 
 impl PadKind {
-    /// Nama jenis yang ditampilkan ke pengguna.
-    pub fn label(self) -> &'static str {
-        match self {
-            PadKind::Xbox => "Xbox",
-            PadKind::PlayStation => "PlayStation",
-            PadKind::NintendoSwitch => "Nintendo Switch",
-            PadKind::Generic => "Joystick lainnya",
-        }
-    }
-
     /// Tebak jenis controller dari nama perangkat dan vendor ID USB.
     pub fn detect(name: &str, vendor_id: Option<u16>) -> Self {
         let lower = name.to_lowercase();
